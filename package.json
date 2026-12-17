@@ -1,0 +1,14 @@
+{
+  "name": "messenger-listener",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "dependencies": {
+    "libsignal": "7.0.1",
+    "protobufjs": "8.8.1"
+  }
+}

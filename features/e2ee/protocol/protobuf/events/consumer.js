@@ -1,0 +1,110 @@
+const { kieuTin, kieuMotTrong, kieuEnum } = require("../schema/definitions");
+
+const kieuConsumer = {
+  ConsumerApplication: kieuTin({ payload: [1, "ConsumerPayload"] }),
+  ConsumerPayload: kieuMotTrong(
+    {
+      content: [1, "ConsumerContent"],
+      applicationData: [2, "ConsumerApplicationData"],
+      signal: [3, "EmptyMessage"],
+      subProtocol: [4, "EmptyMessage"],
+    },
+    "payload",
+  ),
+  ConsumerContent: kieuMotTrong(
+    {
+      messageText: [1, "EmptyMessage"],
+      imageMessage: [2, "EmptyMessage"],
+      contactMessage: [3, "ContactMessage"],
+      locationMessage: [4, "LocationMessage"],
+      extendedTextMessage: [5, "EmptyMessage"],
+      statusTextMessage: [6, "StatusTextMessage"],
+      documentMessage: [7, "EmptyMessage"],
+      audioMessage: [8, "EmptyMessage"],
+      videoMessage: [9, "EmptyMessage"],
+      contactsArrayMessage: [10, "ContactsArrayMessage"],
+      liveLocationMessage: [11, "LiveLocationMessage"],
+      stickerMessage: [12, "EmptyMessage"],
+      groupInviteMessage: [13, "GroupInviteMessage"],
+      viewOnceMessage: [14, "ViewOnceMessage"],
+      reactionMessage: [16, "EmptyMessage"],
+      pollCreationMessage: [17, "PollCreationMessage"],
+      pollUpdateMessage: [18, "PollUpdateMessage"],
+      editMessage: [19, "EmptyMessage"],
+    },
+    "content",
+  ),
+  ContactMessage: kieuTin({ contact: [1, "SubProtocol"] }),
+  LocationMessage: kieuTin({ location: [1, "Location"], address: [2, "string"] }),
+  Location: kieuTin({
+    degreesLatitude: [1, "double"],
+    degreesLongitude: [2, "double"],
+    name: [3, "string"],
+  }),
+  StatusTextMessage: kieuTin({
+    text: [1, "ExtendedTextMessage"],
+    textArgb: [6, "fixed32"],
+    backgroundArgb: [7, "fixed32"],
+    font: [8, "FontType"],
+  }),
+  ExtendedTextMessage: kieuTin({
+    text: [1, "MessageText"],
+    matchedText: [2, "string"],
+    canonicalUrl: [3, "string"],
+    description: [4, "string"],
+    title: [5, "string"],
+    thumbnail: [6, "SubProtocol"],
+    previewType: [7, "PreviewType"],
+  }),
+  PreviewType: kieuEnum({ NONE: 0, VIDEO: 1 }),
+  FontType: kieuEnum({
+    SANS_SERIF: 0,
+    SERIF: 1,
+    NORICAN_REGULAR: 2,
+    BRYNDAN_WRITE: 3,
+    BEBASNEUE_REGULAR: 4,
+    OSWALD_HEAVY: 5,
+  }),
+  ContactsArrayMessage: kieuTin({
+    displayName: [1, "string"],
+    contacts: [2, "ContactMessage", "repeated"],
+  }),
+  LiveLocationMessage: kieuTin({
+    location: [1, "Location"],
+    accuracyInMeters: [2, "uint32"],
+    speedInMps: [3, "float"],
+    degreesClockwiseFromMagneticNorth: [4, "uint32"],
+    caption: [5, "MessageText"],
+    sequenceNumber: [6, "int64"],
+    timeOffset: [7, "uint32"],
+  }),
+  GroupInviteMessage: kieuTin({
+    groupJid: [1, "string"],
+    inviteExpiration: [3, "int64"],
+    groupName: [4, "string"],
+    caption: [6, "MessageText"],
+  }),
+  ViewOnceMessage: kieuMotTrong(
+    {
+      imageMessage: [1, "ImageMessage"],
+      videoMessage: [2, "VideoMessage"],
+    },
+    "viewOnceContent",
+  ),
+  ImageMessage: kieuTin({ image: [1, "SubProtocol"], caption: [2, "MessageText"] }),
+  VideoMessage: kieuTin({ video: [1, "SubProtocol"], caption: [2, "MessageText"] }),
+  PollCreationMessage: kieuTin({
+    name: [2, "string"],
+    options: [3, "Option", "repeated"],
+    selectableOptionsCount: [4, "uint32"],
+  }),
+  Option: kieuTin({ optionName: [1, "string"] }),
+  PollUpdateMessage: kieuTin({
+    pollCreationMessageKey: [1, "MessageKey"],
+    vote: [2, "EmptyMessage"],
+    addOption: [3, "EmptyMessage"],
+  }),
+  ConsumerApplicationData: kieuMotTrong({ revoke: [1, "EmptyMessage"] }, "applicationContent"),
+};
+
+module.exports = { kieuConsumer };

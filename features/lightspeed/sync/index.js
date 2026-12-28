@@ -19,7 +19,10 @@ function moDongBo(ketNoi, guiKhung, maUngDung, phat, khiLoi, kho, metadataE2EE) 
   }
 
   const trang = taoTaiTrang({ ketNoi, guiKhung, guiYeuCau, phat, kho });
-  const dangKy = taoDangKy({ ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang });
+  const dangKy = taoDangKy({
+    ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang,
+    syncParams: metadataE2EE?.mailboxSyncParams,
+  });
   const metadata = metadataE2EE
     ? taoDongBoMetadata({ guiKhung, phat, kho, metadata: metadataE2EE })
     : undefined;

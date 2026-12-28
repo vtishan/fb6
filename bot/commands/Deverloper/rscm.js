@@ -1,10 +1,10 @@
 module.exports = {
     name: "rscm",
-    description: "Tải lại và cập nhật toàn bộ hệ thống lệnh bot (Chỉ dành cho ADMIN BOT)",
-    category: "Quản trị",
+    description: "Tải lại và cập nhật toàn bộ hệ thống lệnh bot (Chỉ dành cho Developer)",
+    category: "Developer",
     aliases: ["reload", "reloadcmd", "reloadcommands"],
     cooldown: 5,
-    permissions: 3, // ADMIN BOT
+    permissions: 4, // Developer theo UID trong bot/commands/Deverloper/dev.json
 
     async execute(ctx) {
         const { bot, reply } = ctx;

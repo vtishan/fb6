@@ -8,10 +8,30 @@ const { startTimeGreetingScheduler } = require("./utils/timeGreeting");
 const { handleBotChat } = require("./utils/beAnhAI");
 const { handleMemberJoin } = require("./utils/welcome");
 const { handlePrefixOnly, handleWrongCommand } = require("./commands/general/sailenh");
+const { startGroupWatcher } = require("./utils/groupWatcher");
 const { logBot, ANSI } = require("./utils/format");
 
-const DISLIKE_EMOJIS = new Set(["👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "❌", "🗑️"]);
+const DISLIKE_EMOJIS = new Set(["😡", "😠", "😢", "👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "❌", "🗑️"]);
 const MAX_TRACKED_MESSAGES = 30;
+const MEDIA_CACHE_PATH = path.join(__dirname, "data", "media_cache.json");
+
+function loadMediaCache() {
+    try {
+        if (fs.existsSync(MEDIA_CACHE_PATH)) {
+            const raw = fs.readFileSync(MEDIA_CACHE_PATH, "utf8");
+            const data = raw.trim() ? JSON.parse(raw) : {};
+            return data && typeof data === "object" ? data : {};
+        }
+    } catch {}
+    return {};
+}
+
+function saveMediaCache(cache) {
+    try {
+        fs.mkdirSync(path.dirname(MEDIA_CACHE_PATH), { recursive: true });
+        fs.writeFileSync(MEDIA_CACHE_PATH, JSON.stringify(cache, null, 2), "utf8");
+    } catch {}
+}
 
 function extractBotIDFromCookie(cookie) {
     const match = String(cookie || "").match(/(?:^|;\s*)c_user=(\d+)/);
@@ -21,14 +41,102 @@ function extractBotIDFromCookie(cookie) {
 function createBot(options = {}) {
     const bot = {
         api: options.api || null,
+        cookie: options.cookie || "",
         botID: options.botID || extractBotIDFromCookie(options.cookie),
         commands: new Map(),
         aliases: new Map(),
         cooldowns: new Map(),
         activeThreads: new Set(),
         sentMessages: new Map(), // threadID -> string[] (tin nhắn bot vừa gửi)
+        seenMessages: new Set(), // Chống xử lý trùng giữa Lightspeed & Group Watcher
         userNameCache: new Map(),
+        mediaCache: loadMediaCache(),
+        handleReplies: new Map(), // messageID -> pending reply entry
+        threadPendingReplies: new Map(), // `${threadID}:${authorID}` -> pending reply entry
         schedulerTimer: null,
+        groupWatcher: null,
+
+        registerReply(messageID, entry) {
+            const ttlMs = entry.ttlMs ?? 90000;
+            const record = {
+                ...entry,
+                messageID: messageID ? String(messageID) : null,
+                expiresAt: Date.now() + ttlMs
+            };
+            if (record.messageID) this.handleReplies.set(record.messageID, record);
+            const threadUserKey = `${record.threadID}:${record.authorID}`;
+            this.threadPendingReplies.set(threadUserKey, record);
+            setTimeout(() => {
+                if (record.messageID && this.handleReplies.get(record.messageID) === record) {
+                    this.handleReplies.delete(record.messageID);
+                }
+                if (this.threadPendingReplies.get(threadUserKey) === record) {
+                    this.threadPendingReplies.delete(threadUserKey);
+                }
+            }, ttlMs).unref?.();
+        },
+
+        clearReply(record) {
+            if (!record) return;
+            if (record.messageID) this.handleReplies.delete(record.messageID);
+            const threadUserKey = `${record.threadID}:${record.authorID}`;
+            if (this.threadPendingReplies.get(threadUserKey) === record) {
+                this.threadPendingReplies.delete(threadUserKey);
+            }
+        },
+
+        findPendingReply(event) {
+            const now = Date.now();
+            const replyMsgID = event.messageReply?.messageID ? String(event.messageReply.messageID) : null;
+            if (replyMsgID) {
+                const byMsg = this.handleReplies.get(replyMsgID);
+                if (byMsg && byMsg.expiresAt > now) return byMsg;
+            }
+            const trimmed = String(event.body || "").trim().toLowerCase();
+            if (/^\d{1,2}$/.test(trimmed) || trimmed === "hủy" || trimmed === "huy" || trimmed === "cancel") {
+                const key = `${event.threadID}:${event.senderID}`;
+                const byUser = this.threadPendingReplies.get(key);
+                if (byUser && byUser.expiresAt > now) return byUser;
+            }
+            return null;
+        },
+
+        async sendFileTracked(filePath, text, threadID, replyToMessageID = null, sendOpts = {}) {
+            if (!this.api) throw new Error("API Messenger chưa sẵn sàng.");
+            const { fallbackUrl, mimeType, filename } = sendOpts;
+            if (typeof this.api.sendAttachment === "function" && filePath) {
+                try {
+                    const res = await this.api.sendAttachment(filePath, threadID, {
+                        isGroup: Boolean(sendOpts.isGroup),
+                        ...(sendOpts.isE2EE ? { isE2EE: true } : {}),
+                        mimeType,
+                        filename,
+                        text: text || undefined,
+                        replyToMessageID: replyToMessageID || undefined
+                    });
+                    if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                    logBot("MEDIA", `Đã gửi tệp ${filename || path.basename(filePath)} tới ${threadID}`, ANSI.green);
+                    return res;
+                } catch (err) {
+                    logBot("SEND FILE FALLBACK", `${err.message} → gửi kèm link`, ANSI.yellow);
+                }
+            }
+            const fallbackText = fallbackUrl ? `${text ? text + "\n" : ""}🔗 ${fallbackUrl}` : text;
+            return this.sendTracked(fallbackText, threadID, replyToMessageID, sendOpts);
+        },
+
+        hasSeenMessage(messageID) {
+            return messageID != null && this.seenMessages.has(String(messageID));
+        },
+
+        markMessageSeen(messageID) {
+            if (messageID == null) return;
+            const id = String(messageID);
+            this.seenMessages.add(id);
+            if (this.seenMessages.size > 2000) {
+                this.seenMessages.delete(this.seenMessages.values().next().value);
+            }
+        },
 
         trackBotMessage(threadID, messageID) {
             if (!threadID || !messageID) return;
@@ -58,9 +166,22 @@ function createBot(options = {}) {
             return list.includes(String(messageID));
         },
 
+        isDislikeEmoji(emoji) {
+            return DISLIKE_EMOJIS.has(String(emoji || "").trim());
+        },
+
         async sendTracked(text, threadID, replyToMessageID = null, sendOpts = {}) {
             if (!this.api) throw new Error("API Messenger chưa sẵn sàng.");
-            const res = await this.api.sendMessage(text, threadID, replyToMessageID, sendOpts);
+            let res;
+            try {
+                res = await this.api.sendMessage(text, threadID, replyToMessageID, sendOpts);
+            } catch (err) {
+                if (replyToMessageID) {
+                    res = await this.api.sendMessage(text, threadID, null, sendOpts);
+                } else {
+                    throw err;
+                }
+            }
             if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
             return res;
         },
@@ -68,6 +189,27 @@ function createBot(options = {}) {
         async sendMediaTracked(mediaUrl, text, threadID, replyToMessageID = null, sendOpts = {}) {
             if (!this.api) throw new Error("API Messenger chưa sẵn sàng.");
             if (typeof this.api.sendAttachment === "function" && mediaUrl) {
+                const cachedID = this.mediaCache[mediaUrl];
+                // 1. Gửi siêu tốc bằng mediaID đã cache trên Facebook (bỏ qua tải & upload lại)
+                if (cachedID) {
+                    try {
+                        const res = await this.api.sendAttachment(null, threadID, {
+                            ...sendOpts,
+                            mediaID: cachedID,
+                            text: text || undefined,
+                            replyToMessageID: replyToMessageID || undefined
+                        });
+                        if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                        logBot("MEDIA FAST", `Gửi tức thì từ cache (${cachedID}) tới ${threadID}`, ANSI.green);
+                        return res;
+                    } catch (err) {
+                        logBot("MEDIA CACHE MISS", `ID cũ hết hạn, đang tải lại… (${err.message})`, ANSI.yellow);
+                        delete this.mediaCache[mediaUrl];
+                        saveMediaCache(this.mediaCache);
+                    }
+                }
+
+                // 2. Chưa có cache → tải tạm, upload lên Facebook, lưu mediaID rồi xóa file tạm ngay
                 let tempPath = null;
                 try {
                     const tempDir = path.join(__dirname, "temp");
@@ -93,6 +235,10 @@ function createBot(options = {}) {
                         replyToMessageID: replyToMessageID || undefined
                     });
                     if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                    if (res?.mediaID) {
+                        this.mediaCache[mediaUrl] = String(res.mediaID);
+                        saveMediaCache(this.mediaCache);
+                    }
                     logBot("MEDIA", `Đã gửi video thành công tới ${threadID}`, ANSI.green);
                     return res;
                 } catch (err) {
@@ -180,14 +326,21 @@ function createBot(options = {}) {
             return result;
         },
 
-        attachListener(listener) {
+        attachListener(listener, watcherOptions = {}) {
             if (listener?.api) this.api = listener.api;
             if (!this.schedulerTimer) {
                 this.schedulerTimer = startTimeGreetingScheduler(this);
             }
+            const config = getConfig();
+            if (!this.groupWatcher && this.cookie && config.groupWatcherEnabled !== false) {
+                this.groupWatcher = startGroupWatcher(this, this.cookie, {
+                    ...watcherOptions,
+                    intervalMs: config.groupWatcherIntervalMs ?? 12000
+                });
+            }
             logBot(
                 "BOT READY",
-                `Đã nạp ${this.commands.size} lệnh | Prefix mặc định: "${getConfig().PREFIX || "!"}" | Bot UID: ${this.botID || "—"}`,
+                `Đã nạp ${this.commands.size} lệnh | Prefix mặc định: "${config.PREFIX || "!"}" | Bot UID: ${this.botID || "—"}`,
                 ANSI.green
             );
         },
@@ -196,6 +349,10 @@ function createBot(options = {}) {
             if (this.schedulerTimer) {
                 clearInterval(this.schedulerTimer);
                 this.schedulerTimer = null;
+            }
+            if (this.groupWatcher) {
+                this.groupWatcher.stop();
+                this.groupWatcher = null;
             }
         },
 
@@ -249,6 +406,12 @@ function createBot(options = {}) {
             if (!event.threadID || !event.senderID) return;
             if (this.botID && String(event.senderID) === String(this.botID)) return;
 
+            // Chống xử lý trùng nếu cả Lightspeed và Group Watcher cùng nhận 1 tin nhắn
+            if (event.messageID) {
+                if (this.hasSeenMessage(event.messageID)) return;
+                this.markMessageSeen(event.messageID);
+            }
+
             const config = getConfig();
             if (config.allowDirectMessage === false && !event.isGroup) return;
 
@@ -266,6 +429,8 @@ function createBot(options = {}) {
 
             const reply = (text) => this.sendTracked(text, threadID, event.messageID || null, sendOpts);
             const replyMedia = (url, text = "") => this.sendMediaTracked(url, text, threadID, event.messageID || null, sendOpts);
+            const replyFile = (filePath, text = "", extraOpts = {}) =>
+                this.sendFileTracked(filePath, text, threadID, event.messageID || null, { ...sendOpts, ...extraOpts });
             const isReplyToBot = Boolean(
                 event.messageReply?.messageID &&
                 (String(event.messageReply.senderID || "") === String(this.botID) ||
@@ -283,6 +448,7 @@ function createBot(options = {}) {
                 isReplyToBot,
                 reply,
                 replyMedia,
+                replyFile,
                 getUserName: (uid) => this.getUserName(uid)
             };
 
@@ -290,6 +456,20 @@ function createBot(options = {}) {
             handleTrollReaction(this.api, event, this.botID).catch(() => {});
 
             if (!trimmed) return;
+
+            // 0. Xử lý người dùng reply chọn số (1-10) cho lệnh sing / ytb
+            const pendingReply = this.findPendingReply(event);
+            if (pendingReply) {
+                const replyCmd = this.commands.get(pendingReply.commandName);
+                if (replyCmd && typeof replyCmd.handleReply === "function") {
+                    try {
+                        return await replyCmd.handleReply({ ...ctx, cmdName: replyCmd.name, args: [] }, pendingReply);
+                    } catch (err) {
+                        logBot(`LỖI REPLY ${replyCmd.name}`, err.message, ANSI.red);
+                        return reply(`❌ Lỗi: ${err.message}`);
+                    }
+                }
+            }
 
             // A. Xử lý lệnh Media KHÔNG CẦN PREFIX (gai, ff, anime, sad, trai...)
             const noPrefixAlias = this.aliases.get(lower) || lower;

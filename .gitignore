@@ -4,12 +4,16 @@ node_modules/
 # Local session & E2EE data (sensitive)
 /data/
 
-# Bot temporary media downloads
+# Bot temporary media downloads, cache & binaries
 bot/temp/
+bot/bin/
+bot/data/media_cache.json
 
 # Legacy Discord bot backup folder
 botdiscord-main/
 
-# Environment & logs
+# Environment, cookies & logs
 .env
+cookie.txt
+bot/cookie.txt
 *.log

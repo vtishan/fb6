@@ -1,11 +1,36 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const { execFile } = require("node:child_process");
 const { formatSeconds } = require("./format");
 
 const VIDEO_ID_REGEX = /(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|shorts\/|watch\?v=|watch\?.+&v=))([\w-]{11})/;
+const MAX_BYTES = 25 * 1024 * 1024; // 25MB giới hạn upload Messenger
+
+function getYtDlpPath() {
+    const local = path.join(__dirname, "..", "bin", process.platform === "win32" ? "yt-dlp.exe" : "yt-dlp");
+    if (fs.existsSync(local)) return local;
+    return "yt-dlp";
+}
+
+function getFfmpegPath() {
+    const local = path.join(__dirname, "..", "bin", process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
+    if (fs.existsSync(local)) return local;
+    return null;
+}
+
+function isDirectYouTubeUrl(query) {
+    return VIDEO_ID_REGEX.test(String(query || ""));
+}
+
+function extractVideoId(query) {
+    const m = String(query || "").match(VIDEO_ID_REGEX);
+    return m ? m[1] : null;
+}
 
 /**
- * Tìm kiếm video/nhạc trên YouTube bằng fetch thuần (không cần cài package ngoài)
+ * Tìm kiếm video/nhạc trên YouTube (mặc định 10 kết quả)
  */
-async function searchYouTube(query, limit = 5) {
+async function searchYouTube(query, limit = 10) {
     const cleanQuery = String(query || "").trim();
     if (!cleanQuery) return [];
 
@@ -39,7 +64,6 @@ async function searchYouTube(query, limit = 5) {
         }];
     }
 
-    // Tìm kiếm qua trang kết quả YouTube (ytInitialData)
     const searchUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(cleanQuery)}&hl=vi&gl=VN`;
     const res = await fetch(searchUrl, {
         headers: {
@@ -97,8 +121,94 @@ async function searchYouTube(query, limit = 5) {
     return videos;
 }
 
+function runYtDlp(args, timeoutMs = 90000) {
+    const bin = getYtDlpPath();
+    return new Promise((resolve, reject) => {
+        execFile(bin, args, { timeout: timeoutMs, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+            if (err) {
+                const msg = (stderr || err.message || "").split("\n").filter(Boolean).slice(-2).join(" | ");
+                return reject(new Error(msg || "yt-dlp gặp lỗi."));
+            }
+            resolve(stdout);
+        });
+    });
+}
+
+function cleanupFile(filePath) {
+    if (!filePath) return;
+    try {
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch {}
+}
+
+function findDownloadedFile(tempDir, prefix) {
+    if (!fs.existsSync(tempDir)) return null;
+    const files = fs.readdirSync(tempDir).filter((f) => f.startsWith(prefix) && !f.endsWith(".part") && !f.endsWith(".ytdl"));
+    if (!files.length) return null;
+    return path.join(tempDir, files[0]);
+}
+
+async function downloadWithYtDlp(urlOrId, mode = "audio") {
+    const url = /^https?:\/\//i.test(urlOrId) ? urlOrId : `https://www.youtube.com/watch?v=${urlOrId}`;
+    const tempDir = path.join(__dirname, "..", "temp");
+    fs.mkdirSync(tempDir, { recursive: true });
+
+    const prefix = `yt_${mode}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const outputTemplate = path.join(tempDir, `${prefix}.%(ext)s`);
+
+    const ffmpegPath = getFfmpegPath();
+    const format = mode === "audio"
+        ? "bestaudio[ext=m4a][filesize<=25M]/bestaudio[ext=m4a]/bestaudio[protocol^=m3u8]/bestaudio"
+        : (ffmpegPath
+            ? "230+234/bestvideo[protocol^=m3u8][height<=360]+bestaudio[protocol^=m3u8]/229+234/bestvideo[ext=mp4][vcodec^=avc1][height<=360]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[ext=mp4]/18/best"
+            : "best[ext=mp4][filesize<=25M]/best[ext=mp4]/18/best");
+
+    const args = [
+        "--no-playlist",
+        "--no-warnings",
+        ...(mode === "video" && ffmpegPath ? ["--ffmpeg-location", ffmpegPath, "--merge-output-format", "mp4"] : []),
+        ...(mode === "video" && !ffmpegPath ? ["--extractor-args", "youtube:player_client=android_vr,default"] : []),
+        "--max-filesize", "25m",
+        "-f", format,
+        "-o", outputTemplate,
+        url
+    ];
+
+    try {
+        await runYtDlp(args, 120000);
+        const filePath = findDownloadedFile(tempDir, prefix);
+        if (!filePath) {
+            throw new Error("Không tải được tệp (có thể video vượt quá 25MB hoặc bị giới hạn).");
+        }
+        const stat = fs.statSync(filePath);
+        if (stat.size === 0) {
+            cleanupFile(filePath);
+            throw new Error("Tệp tải về rỗng.");
+        }
+        if (stat.size > MAX_BYTES) {
+            cleanupFile(filePath);
+            throw new Error(`Tệp vượt quá giới hạn 25MB (${(stat.size / 1024 / 1024).toFixed(1)}MB).`);
+        }
+        return {
+            filePath,
+            fileName: path.basename(filePath),
+            fileSize: stat.size
+        };
+    } catch (err) {
+        const leftover = findDownloadedFile(tempDir, prefix);
+        if (leftover) cleanupFile(leftover);
+        throw err;
+    }
+}
+
 module.exports = {
     searchYouTube,
     search5: (query) => searchYouTube(query, 5),
+    search10: (query) => searchYouTube(query, 10),
+    downloadAudio: (urlOrId) => downloadWithYtDlp(urlOrId, "audio"),
+    downloadVideo: (urlOrId) => downloadWithYtDlp(urlOrId, "video"),
+    cleanupFile,
+    isDirectYouTubeUrl,
+    extractVideoId,
     formatSeconds
 };

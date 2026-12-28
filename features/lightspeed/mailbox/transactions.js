@@ -39,6 +39,12 @@ function luuGiaoDich(kho, batches, phase, {
     let resumed = false;
     for (const batch of batches) {
       const { lenh, dau, complete } = batch;
+      if (lenh.some((l) => l[1] === "handleSyncFailure")) {
+        throw loiCursor("Messenger báo lỗi đồng bộ cursor Lightspeed (handleSyncFailure).");
+      }
+      if (dau?.resnapshot && phase !== "snapshot") {
+        throw loiCursor("Messenger yêu cầu tải lại snapshot Lightspeed.");
+      }
       const group = dau?.group;
       const nhomCursor = group === "1" || (group === "95" && phase === "e2ee-metadata");
       const giuCursor = nhomCursor && phase !== "mailbox-page" && phase !== "task";

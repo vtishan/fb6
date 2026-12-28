@@ -35,6 +35,7 @@ module.exports = {
         }
 
         const categories = {
+            "Developer": [],
             "Quản trị": [],
             "Hệ thống": [],
             "Tiện ích": [],
@@ -51,6 +52,7 @@ module.exports = {
         }
 
         const icons = {
+            "Developer": "💻",
             "Quản trị": "👑",
             "Hệ thống": "⚙️",
             "Tiện ích": "🛠️",

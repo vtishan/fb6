@@ -7,5 +7,7 @@
     "adminOnly": false,
     "qtvOnly": false,
     "allowDirectMessage": true,
-    "reactDislikeToUnsend": true
+    "reactDislikeToUnsend": true,
+    "groupWatcherEnabled": true,
+    "groupWatcherIntervalMs": 3000
 }

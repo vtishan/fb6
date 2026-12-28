@@ -17,9 +17,12 @@ async function chuanBiLightspeed({
   const appID = String(trang.get("ServerAppID")?.app_id ?? thamSo["x-dgw-appid"]);
   const locale = trang.get("IntlCurrentLocale")?.code;
   const syncParams = trang.get("LSPlatformMessengerSyncParams")?.e2ee;
+  const mailboxSyncParams = trang.get("LSPlatformMessengerSyncParams")?.mailbox;
+  const fallbackParams = JSON.stringify(locale ? { locale } : {});
   const metadataE2EE = {
     appID,
-    syncParams: typeof syncParams === "string" ? syncParams : JSON.stringify(locale ? { locale } : {}),
+    syncParams: typeof syncParams === "string" ? syncParams : fallbackParams,
+    mailboxSyncParams: typeof mailboxSyncParams === "string" ? mailboxSyncParams : "{}",
     onError: options.onError,
   };
   let ignition;

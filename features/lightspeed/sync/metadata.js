@@ -40,11 +40,16 @@ function taoDongBoMetadata({ guiKhung, phat, kho, metadata }) {
         if (!cursor) throw new Error("Messenger không trả cursor metadata E2EE.");
         return () => gui(cursor);
       }
-      if (applied.length) phat(luongCapNhat, goi, "realtime", applied);
+      if (applied.length) {
+        daTaiSnapshot = false;
+        phat(luongCapNhat, goi, "realtime", applied);
+      }
     } catch (loi) {
       if (!banDau && !daTaiSnapshot) {
-        guiKhung(taoKhungDongLuong(luongCapNhatMetadataE2EE));
-        return () => gui();
+        return () => {
+          guiKhung(taoKhungDongLuong(luongCapNhatMetadataE2EE));
+          gui();
+        };
       }
       metadata.onError(loi);
     }

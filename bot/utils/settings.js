@@ -46,7 +46,9 @@ function getConfig() {
         adminOnly: false,
         qtvOnly: false,
         allowDirectMessage: true,
-        reactDislikeToUnsend: true
+        reactDislikeToUnsend: true,
+        groupWatcherEnabled: true,
+        groupWatcherIntervalMs: 3000
     };
     const cfg = readJsonSafe(configPath, fallback);
     return { ...fallback, ...cfg };

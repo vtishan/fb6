@@ -22,11 +22,12 @@ function coXacNhanThoiDiem(batches) {
   });
 }
 
-function taoDangKy({ ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang }) {
+function taoDangKy({ ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang, syncParams = "{}" }) {
   let luongCho = luongSnapshot;
   let cursorKhoiDong = kho?.cursor("1");
   let daNoiCursor = false;
   let daNhanDangKy = false;
+  let daXongDongBo = false;
   let daDongBo = taoChoDongBo();
   let henDongBo;
 
@@ -38,7 +39,7 @@ function taoDangKy({ ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang }) {
       epoch_id: banDau ? 0 : taoDotSync(),
       failure_count: null,
       last_applied_cursor: cursor,
-      sync_params: banDau ? "{}" : null,
+      sync_params: banDau ? syncParams : null,
       version: phienBan,
     });
   }
@@ -57,8 +58,10 @@ function taoDangKy({ ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang }) {
   }
 
   function taiLaiSnapshot() {
-    daDongBo.reject(new Error("Cần đối soát lại hộp thư Lightspeed."));
-    daDongBo = taoChoDongBo();
+    if (daXongDongBo) {
+      daXongDongBo = false;
+      daDongBo = taoChoDongBo();
+    }
     trang.taiLaiSnapshot();
     cursorKhoiDong = undefined;
     daNoiCursor = false;
@@ -85,6 +88,7 @@ function taoDangKy({ ketNoi, guiKhung, guiYeuCau, phat, baoLoi, kho, trang }) {
     clearTimeout(henDongBo);
     luongCho = null;
     if (!kho || kho.cursor("1")) {
+      daXongDongBo = true;
       daDongBo.resolve();
     } else {
       daDongBo.reject(new Error("Lightspeed chưa xác nhận giao dịch đồng bộ hộp thư."));

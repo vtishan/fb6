@@ -16,11 +16,13 @@ function* docCacGiaoDich(buoc) {
     const ten = item[1];
     if (dauGiaoDich.has(ten)) {
       if (lenh.length || dau) yield { lenh, dau };
+      const laV4 = ten === "executeFirstBlockForSyncTransactionV4";
       dau = {
         item,
         group: docMa(item, 0),
         previous: thamSo(item, 2) ?? null,
         cursor: thamSo(item, 3),
+        resnapshot: laV4 && (thamSo(item, 6) === true || String(thamSo(item, 5)) === "3"),
       };
       lenh = [];
     } else if (ten === cuoiGiaoDich) {

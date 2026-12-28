@@ -65,7 +65,9 @@ module.exports = (context) => function sendMessage(
     const dich = docDichE2EE(phien, threadID, { ...options, isE2EE: options.isE2EE === true ? true : undefined });
     if (phien && options.isE2EE === false && dich.isE2EE) throw new Error("Đích gửi đã được nhận diện là E2EE.");
     const dungE2EE = phien && dich.isE2EE;
-    if (phien && replyID) docTinE2EE(phien, replyID, null, { threadID, isE2EE: dungE2EE, isGroup: dich.isGroup });
+    const tinTraLoi = phien && replyID
+      ? docTinE2EE(phien, replyID, null, { threadID, isE2EE: dungE2EE, isGroup: dich.isGroup })
+      : null;
     if (dungE2EE) {
       if (!e2ee) throw new Error("Phiên này chưa hỗ trợ gửi tin nhắn E2EE.");
       if (!text?.length || message.attachment != null || message.url != null ||
@@ -85,8 +87,9 @@ module.exports = (context) => function sendMessage(
       }
       const { isGroup } = dich;
       const payload = { content: { messageText: { text, ...(mentions.length && { mentions }) } } };
+      const replyParticipant = tinTraLoi?.senderID ?? (!isGroup ? threadID : null);
       const metadata = replyID ? { quotedMessage: {
-        stanzaId: replyID, ...(!isGroup && { participant: `${threadID}@msgr` }),
+        stanzaId: replyID, ...(replyParticipant && { participant: `${replyParticipant}@msgr` }),
       } } : undefined;
       const promise = phatPayloadE2EE(e2ee, payload, {
         threadID, isGroup, signal: signal ?? phien.signal, metadata, attrs: { type: "text" },
@@ -127,7 +130,7 @@ module.exports = (context) => function sendMessage(
       label: "46",
       queue_name: threadID,
       payload: JSON.stringify({
-        thread_id: threadID,
+        thread_id: JSON.rawJSON(threadID),
         otid,
         source: 0,
         send_type: 1,

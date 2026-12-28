@@ -125,30 +125,34 @@ module.exports = (context) => function sendAttachment(source, threadID, options 
     if (!phien.lightspeed) throw new Error("Kết nối Lightspeed chưa sẵn sàng.");
 
     const text = typeof options.text === "string" && options.text.length ? options.text : undefined;
+    const cachedMediaID = options.mediaID != null ? String(options.mediaID) : null;
 
     const promise = (async () => {
       let ownTempPath = null;
       try {
-        const { blob, filename, mime, tempPath } = await chuanBiMediaBlob(source, options, signal);
-        ownTempPath = tempPath;
-        signal?.throwIfAborted();
-
-        const form = new FormData();
-        form.set("voice_clip", mime.startsWith("audio/") ? "true" : "false");
-        form.set("attachment[]", blob, filename);
-
-        const uploadRes = await phien.httpMessenger.post(
-          "https://www.facebook.com/ajax/mercury/upload.php",
-          form,
-          signal,
-          "sendAttachment"
-        );
-
-        const metadata = uploadRes.payload?.metadata ?? uploadRes.metadata ?? [];
-        const first = Array.isArray(metadata) ? metadata[0] : (metadata && typeof metadata === "object" ? Object.values(metadata)[0] : null);
-        const mediaID = docMediaID(first);
+        let mediaID = cachedMediaID;
         if (!mediaID) {
-          throw new Error(`Messenger không trả về ID media (keys: ${first ? Object.keys(first).join(",") : "empty"}).`);
+          const { blob, filename, mime, tempPath } = await chuanBiMediaBlob(source, options, signal);
+          ownTempPath = tempPath;
+          signal?.throwIfAborted();
+
+          const form = new FormData();
+          form.set("voice_clip", mime.startsWith("audio/") ? "true" : "false");
+          form.set("attachment[]", blob, filename);
+
+          const uploadRes = await phien.httpMessenger.post(
+            "https://www.facebook.com/ajax/mercury/upload.php",
+            form,
+            signal,
+            "sendAttachment"
+          );
+
+          const metadata = uploadRes.payload?.metadata ?? uploadRes.metadata ?? [];
+          const first = Array.isArray(metadata) ? metadata[0] : (metadata && typeof metadata === "object" ? Object.values(metadata)[0] : null);
+          mediaID = docMediaID(first);
+          if (!mediaID) {
+            throw new Error(`Messenger không trả về ID media (keys: ${first ? Object.keys(first).join(",") : "empty"}).`);
+          }
         }
 
         const syncGroup = docSyncGroup(options, phien, threadID);
@@ -157,13 +161,14 @@ module.exports = (context) => function sendAttachment(source, threadID, options 
           label: "46",
           queue_name: threadID,
           payload: JSON.stringify({
-            thread_id: threadID,
+            thread_id: JSON.rawJSON(threadID),
             otid,
             source: 0,
             send_type: 3,
             sync_group: syncGroup,
             mark_thread_read: false,
             attachment_fbids: [mediaID],
+            ...(text && { text }),
             ...(replyID && { reply_metadata: { reply_source_id: replyID, reply_source_type: 1, reply_type: 0 } })
           })
         };
@@ -174,30 +179,6 @@ module.exports = (context) => function sendAttachment(source, threadID, options 
           (goi, laPhanHoi) => docPhanHoiGuiTin(goi, laPhanHoi, threadID, otid),
           signal
         );
-
-        if (text) {
-          const textOtid = taoOfflineID();
-          const textTask = {
-            label: "46",
-            queue_name: threadID,
-            payload: JSON.stringify({
-              thread_id: threadID,
-              otid: textOtid,
-              source: 0,
-              send_type: 1,
-              sync_group: syncGroup,
-              mark_thread_read: false,
-              text,
-              ...(replyID && { reply_metadata: { reply_source_id: replyID, reply_source_type: 1, reply_type: 0 } })
-            })
-          };
-          await guiTacVuLightspeed(
-            phien.lightspeed,
-            textTask,
-            (goi, laPhanHoi) => docPhanHoiGuiTin(goi, laPhanHoi, threadID, textOtid),
-            signal
-          ).catch(() => {});
-        }
 
         return { ...sent, mediaID, threadID };
       } finally {

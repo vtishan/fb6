@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Local session & E2EE data (sensitive)
+/data/
+
+# Bot temporary media downloads
+bot/temp/
+
+# Legacy Discord bot backup folder
+botdiscord-main/
+
+# Environment & logs
+.env
+*.log

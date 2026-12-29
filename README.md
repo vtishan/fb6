@@ -1,637 +1,177 @@
-# Messenger Listener
+# annie_dev — Messenger Bot (Lightspeed + E2EE)
 
-Thư viện Node.js giúp kết nối với Facebook Messenger thông qua Cookie đăng nhập và theo dõi các hoạt động trên tài khoản theo thời gian thực.
+Bot Facebook Messenger chạy trên nền **`fb6-main` / `Messenger Listener`** (Node.js ≥ 24), hỗ trợ cả **Lightspeed** (nhóm thường) lẫn **E2EE** (Mã hóa đầu cuối 1-1 / nhóm), kèm giao diện terminal **Neon Aurora Truecolor**, hệ thống **34 lệnh** chia rõ theo phân quyền, tải nhạc/video YouTube qua **`yt-dlp` + `ffmpeg`**, gửi video thật đính kèm, chào mừng thành viên mới và auto gỡ tin nhắn bằng cảm xúc.
 
-Thay vì phải tự xây dựng toàn bộ hệ thống kết nối, nhận tin nhắn, quản lý phiên và xử lý các sự kiện phức tạp, bạn chỉ cần cung cấp Cookie Facebook và một hàm xử lý dữ liệu nhận được. Những công việc còn lại sẽ do thư viện đảm nhiệm.
+---
 
-Thư viện được xây dựng theo hướng chia nhỏ chức năng thành nhiều module riêng biệt, giúp dễ dàng quản lý, mở rộng và phát triển thêm các tính năng mới mà không cần thay đổi quá nhiều ở phần code chính.
+## ✨ Tính năng nổi bật
 
-## 📌 Giới thiệu
-
-Messenger Listener là một thư viện hỗ trợ làm việc với Facebook Messenger thông qua các kết nối và cơ chế xử lý sự kiện của Messenger.
-
-Thư viện tập trung vào những công việc chính:
-
-- Kết nối và duy trì phiên làm việc với tài khoản Facebook.
-- Theo dõi và nhận các sự kiện mới từ Messenger.
-- Xử lý tin nhắn thông thường và tin nhắn được mã hóa đầu cuối (E2EE).
-- Đồng bộ và quản lý dữ liệu hộp thư.
-- Kết hợp các sự kiện nhận được từ nhiều nguồn.
-- Tự động khôi phục kết nối khi xảy ra sự cố.
-- Hỗ trợ nhiều tài khoản hoạt động đồng thời.
-- Cho phép bổ sung chức năng thông qua các module bên ngoài.
-
-Mục tiêu là cung cấp một giao diện sử dụng đơn giản, trong khi vẫn giữ được khả năng tùy chỉnh và mở rộng ở bên trong.
-
-## ✨ Tính năng
-
-### 1. Kết nối Facebook Messenger
-
-Sử dụng Cookie đăng nhập để tạo phiên kết nối với tài khoản Facebook.
-
-Thư viện tự thực hiện các bước cần thiết để chuẩn bị kết nối, tải thông tin trang Messenger và khởi tạo những thành phần phục vụ việc nhận dữ liệu.
-
-Người dùng không cần tự xử lý từng bước kết nối này.
-
-### 2. Nhận sự kiện theo thời gian thực
-
-Sau khi kết nối thành công, thư viện bắt đầu theo dõi các sự kiện từ Messenger.
-
-Khi có sự kiện mới, dữ liệu sẽ được chuyển đến hàm callback mà bạn đã đăng ký.
-
-Bạn có thể sử dụng callback để:
-
-- Theo dõi tin nhắn mới.
-- Ghi lại dữ liệu nhận được.
-- Xây dựng chức năng tự động phản hồi.
-- Kết nối với các hệ thống xử lý bên ngoài.
-- Thực hiện những công việc khác dựa trên dữ liệu sự kiện.
-
-### 3. Hỗ trợ E2EE
-
-Thư viện có tích hợp hệ thống xử lý E2EE (End-to-End Encryption), hỗ trợ làm việc với các phiên trò chuyện sử dụng mã hóa đầu cuối.
-
-Các thành phần liên quan đến E2EE được khởi tạo và quản lý riêng, đồng thời kết hợp với hệ thống nhận sự kiện chung.
-
-Ngoài ra, thư viện còn duy trì dữ liệu phục vụ việc tra cứu thông tin cuộc trò chuyện và tin nhắn E2EE.
-
-### 4. Tự động kết nối lại
-
-Trong quá trình hoạt động, kết nối Internet hoặc máy chủ có thể gặp sự cố khiến phiên Messenger bị ngắt.
-
-Thư viện có cơ chế tự động thử kết nối lại để hạn chế việc phải khởi động lại toàn bộ chương trình.
-
-Thời gian chờ giữa các lần thử sẽ tăng dần, giúp tránh việc liên tục gửi yêu cầu kết nối trong thời gian ngắn.
-
-Bạn có thể tùy chỉnh:
-
-- Bật hoặc tắt tính năng tự động kết nối lại.
-- Thời gian chờ trước lần thử đầu tiên.
-- Số lần thử kết nối lại trong mỗi đợt.
-
-### 5. Hỗ trợ nhiều tài khoản
-
-Có thể tạo nhiều kết nối Messenger trong cùng một chương trình.
-
-Mỗi tài khoản được quản lý bằng một phiên riêng, bao gồm kết nối, dữ liệu hộp thư và các thành phần xử lý tương ứng.
-
-Điều này giúp các tài khoản hoạt động độc lập, hạn chế việc dữ liệu hoặc sự kiện của tài khoản này bị nhầm lẫn với tài khoản khác.
-
-### 6. Quản lý dữ liệu hộp thư
-
-Thư viện tích hợp thành phần quản lý hộp thư để lưu trữ và sử dụng dữ liệu trong quá trình hoạt động.
-
-Dữ liệu hộp thư được quản lý theo tài khoản, giúp duy trì thông tin cần thiết giữa các thành phần xử lý sự kiện.
-
-Bạn cũng có thể tùy chỉnh đường dẫn lưu trữ dữ liệu thông qua cấu hình.
-
-### 7. Tự động tải chức năng mở rộng
-
-Thư viện hỗ trợ tải các module chức năng từ thư mục `features/job`.
-
-Mỗi file JavaScript trong thư mục này có thể chứa một chức năng riêng. Khi khởi tạo, thư viện sẽ tự động tìm, tải và đăng ký các chức năng hợp lệ.
-
-Nhờ đó, bạn có thể bổ sung tính năng mới mà không cần chỉnh sửa trực tiếp file chính.
-
-### 8. Quản lý và đóng kết nối
-
-Mỗi lần kết nối đều trả về các phương thức để quản lý vòng đời hoạt động.
-
-Bạn có thể chủ động yêu cầu dừng listener và chờ quá trình giải phóng tài nguyên hoàn tất.
-
-Thư viện cũng hỗ trợ tín hiệu dừng chương trình `SIGINT` để xử lý việc đóng kết nối khi người dùng dừng tiến trình.
+- **Kết nối song song Lightspeed + E2EE:** tự động khôi phục đồng bộ khi cursor cũ cần resnapshot (`database: 1` & `95`), hỗ trợ redirect `/messages/...`.
+- **Cơ chế dự phòng `groupWatcher`:** theo dõi tin nhắn mới, cảm xúc và sự kiện thêm thành viên (`ParticipantsAddedMessage`) trong nhóm thường khi WebSocket không đẩy delta (bật/tắt & chỉnh chu kỳ trong `bot/config.json`).
+- **Tải nhạc & video YouTube trực tiếp (`sing`, `ytb`):** tìm **10 kết quả**, reply số `1`–`10` để tải qua luồng **HLS + `ffmpeg`** (tránh lỗi 403 CDN), tự gỡ tin danh sách & tin chờ tải, gửi kèm thông tin bài hát và tự xóa file tạm.
+- **Gửi video thật đính kèm (`features/job/sendAttachment.js`):** upload video từ URL/file lên `upload.php` và gộp caption chung trong tin nhắn video (`send_type: 3`), hỗ trợ không cần prefix (`gai`, `ff`, `anime`, `sad`, `trai`).
+- **Auto gỡ tin nhắn của bot:** thả cảm xúc **`😡` `😠` `😢` `👎`** (hoặc `❌` `🗑️`) vào tin nhắn bot để thu hồi ngay.
+- **Tự động hóa nhóm:** chào mừng thành viên mới (tự đá nếu nằm trong danh sách `!ban`), tự chào lại khi nhắn `hi`/`hello`/`chào`, chào theo khung giờ `07:00`, `11:00`, `18:00`, `22:00` (giờ VN), auto thả icon `!troll`, chat AI Groq (`!bot`).
+- **Giao diện terminal Neon Aurora (`run.js`):** Matrix rain, logo ASCII `ANNIE_DEV` gradient động, bảng telemetry, tiến trình từng bước, thẻ sự kiện phân biệt `GROUP` / `E2EE 1-1`, **supervisor tự khởi động lại trong cùng terminal** khi gõ `!rs`.
+- **Bộ lệnh Developer (`bot/commands/Deverloper/`):** khóa chặt theo UID trong `dev.json` — quản lý box, đọc/sửa/xóa file, chỉnh sửa code lệnh trực tiếp + tự check cú pháp & reload, chạy shell/eval, xem log terminal từ xa (`!term`).
 
 ---
 
 ## 📦 Yêu cầu hệ thống
 
-Trước khi sử dụng, hãy đảm bảo môi trường đáp ứng các yêu cầu sau:
+- **Node.js `>= 24`** (dùng `node:sqlite`, `AbortSignal.any`, `Promise.withResolvers`, `WebSocket`, `fetch`).
+- **Cookie Facebook** hợp lệ (hỗ trợ cả dạng chuỗi `c_user=...; xs=...` và **JSON export** `{ "cookies": [...] }` hoặc `[...]`).
+- *(Tùy chọn cho `!sing` & `!ytb`)*:
+  - `bot/bin/yt-dlp.exe` ([tải bản mới nhất](https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe))
+  - `bot/bin/ffmpeg.exe` ([tải FFmpeg Windows Essentials](https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip))
 
-- Node.js có hỗ trợ những API đang được sử dụng trong source.
-- Có Cookie Facebook hợp lệ.
-- Có kết nối Internet ổn định.
-- Đã cài đặt đầy đủ các package cần thiết.
-- Node.js phiên bản 24 trở lên.
+---
 
-Các API Node.js được sử dụng bao gồm:
+## 🚀 Cài đặt & chạy bot
 
-- `AsyncLocalStorage`
-- `AbortController`
-- `AbortSignal.any()`
-- `Promise.withResolvers()`
-- `WebSocket`
-- `node:timers/promises`
-
-Nên sử dụng phiên bản Node.js mới để tránh thiếu các API cần thiết.
-
-## 🚀 Cài đặt
-
-### Bước 1: Tải source code
-
-```bash
-git clone <repository-url>
-```
-
-Di chuyển vào thư mục dự án:
-
-```bash
-cd <project-directory>
-```
-
-### Bước 2: Cài đặt thư viện
-
+### 1. Cài dependencies
 ```bash
 npm install
 ```
 
-Lệnh trên sẽ cài đặt những package được khai báo trong dự án.
-
-### Bước 3: Kiểm tra môi trường
-
-Kiểm tra phiên bản Node.js:
-
-```bash
-node -v
-```
-
-Nếu môi trường đã đáp ứng yêu cầu, bạn có thể bắt đầu sử dụng thư viện.
-
-## 📖 Hướng dẫn sử dụng
-
-### 1. Import thư viện
-
-Thư viện cung cấp hai thành phần chính là `listen` và `api`.
-
-```js
-const { listen, api } = require("./index");
-```
-
-Trong đó:
-
-| Thành phần | Chức năng |
-|---|---|
-| `listen` | Khởi tạo và quản lý kết nối Messenger. |
-| `api` | Chứa các chức năng được tải từ thư mục `features/job`. |
-
-### 2. Kết nối Messenger
-
-Để bắt đầu, bạn cần chuẩn bị Cookie của tài khoản Facebook.
-
-```js
-const { listen } = require("./index");
-
-const cookie = "YOUR_FACEBOOK_COOKIE";
-
-const listener = await listen(cookie);
-```
-
-Khi kết nối thành công, listener sẽ bắt đầu hoạt động và theo dõi các sự kiện từ Messenger.
-
-### 3. Nhận sự kiện từ Messenger
-
-Bạn có thể truyền một hàm callback vào `listen()` để nhận dữ liệu mỗi khi có sự kiện mới.
-
-```js
-const { listen } = require("./index");
-
-const cookie = "YOUR_FACEBOOK_COOKIE";
-
-const listener = await listen(cookie, (message) => {
-  console.log("Nhận được sự kiện:");
-  console.dir(message, { depth: null });
-});
-```
-
-Hàm callback sẽ nhận một đối số chứa dữ liệu sự kiện.
-
-Bạn có thể sử dụng dữ liệu này để xây dựng những chức năng phù hợp với mục đích của mình.
-
-Lưu ý: Đoạn code trên chỉ minh họa cách nhận và hiển thị dữ liệu. Cấu trúc cụ thể của từng loại sự kiện phụ thuộc vào nội dung mà Messenger gửi về.
-
-### 4. Sử dụng callback theo kiểu Node.js
-
-Ngoài cách nhận dữ liệu bằng một tham số, thư viện còn hỗ trợ callback theo kiểu `(error, data)`.
-
-```js
-const listener = await listen(
-  cookie,
-  (error, message) => {
-    if (error) {
-      console.error("Có lỗi xảy ra:", error);
-      return;
-    }
-
-    console.log("Dữ liệu nhận được:", message);
-  }
-);
-```
-
-Thư viện xác định kiểu callback dựa trên số lượng tham số được khai báo trong hàm.
-
-- Hàm có một tham số: nhận trực tiếp dữ liệu sự kiện.
-- Hàm có từ hai tham số trở lên: sử dụng dạng `(error, message)`.
-
-Trong chế độ callback hai tham số, dữ liệu sự kiện được truyền với tham số lỗi là `null`.
-
-### 5. Theo dõi lỗi
-
-Bạn có thể truyền thêm tùy chọn `onError` để nhận thông báo lỗi trong quá trình kết nối và hoạt động.
-
-```js
-const listener = await listen(cookie, (message) => {
-  console.log(message);
-}, {
-  onError: (error) => {
-    console.error("[Messenger Error]", error.message);
-  }
-});
-```
-
-Điều này giúp dễ dàng theo dõi những sự cố phát sinh mà không cần chỉnh sửa code bên trong thư viện.
-
-### 6. Đóng kết nối
-
-Khi không còn nhu cầu nhận sự kiện, bạn có thể đóng listener:
-
-```js
-const listener = await listen(cookie, (message) => {
-  console.log(message);
-});
-
-// Yêu cầu dừng kết nối
-listener.close();
-
-// Chờ quá trình dọn dẹp hoàn tất
-await listener.closed;
-```
-
-Hai thành phần cần lưu ý:
-
-- `close()`: Yêu cầu dừng hoạt động của listener.
-- `closed`: Promise hoàn thành sau khi các kết nối được đóng và tài nguyên được giải phóng.
-
-Nên chờ `listener.closed` khi muốn đảm bảo quá trình đóng kết nối đã hoàn tất.
-
----
-
-## ⚙️ Cấu hình
-
-Hàm `listen()` cho phép truyền các tùy chọn để điều chỉnh cách thư viện hoạt động.
-
-Cú pháp:
-
-```js
-listen(cookie, callback, options);
-```
-
-Trong đó:
-
-- `cookie`: Cookie Facebook dùng để đăng nhập.
-- `callback`: Hàm nhận sự kiện từ Messenger.
-- `options`: Các tùy chọn bổ sung.
-
-### Danh sách tùy chọn
-
-| Tùy chọn | Kiểu dữ liệu | Giá trị mặc định | Mô tả |
-|---|---|---|---|
-| `reconnect` | Boolean | `true` | Bật hoặc tắt tự động kết nối lại. |
-| `reconnectDelayMs` | Number | `1000` | Thời gian chờ trước lần thử kết nối lại đầu tiên. |
-| `maxReconnectAttempts` | Number | `5` | Số lần thử kết nối lại trong mỗi đợt. |
-| `onError` | Function | `console.error` | Hàm xử lý lỗi. |
-| `signal` | AbortSignal | Không có | Cho phép dừng listener từ bên ngoài. |
-| `userInfoTtlMs` | Number | Không có | Thời gian lưu thông tin người dùng trong bộ nhớ đệm. |
-| `mailboxDbPath` | String | Theo cấu hình nội bộ | Đường dẫn cơ sở dữ liệu hộp thư. |
-| `WebSocket` | Class | `globalThis.WebSocket` | WebSocket được sử dụng để tạo kết nối. |
-
-### Ví dụ cấu hình đầy đủ
-
-```js
-const { listen } = require("./index");
-
-const listener = await listen(cookie, (message) => {
-  console.log("New event:", message);
-}, {
-  reconnect: true,
-
-  reconnectDelayMs: 1000,
-
-  maxReconnectAttempts: 5,
-
-  onError(error) {
-    console.error("[Error]", error.message);
-  },
-
-  userInfoTtlMs: 60_000,
-
-  mailboxDbPath: "./data/mailbox.db"
-});
-```
-
-### Giải thích cơ chế kết nối lại
-
-Khi một kết nối bị lỗi, thư viện sẽ thực hiện các bước:
-
-1. Ghi nhận lỗi vừa xảy ra.
-2. Gọi hàm `onError` để thông báo lỗi.
-3. Đóng phiên kết nối cũ.
-4. Chờ một khoảng thời gian trước khi thử kết nối lại.
-5. Nếu kết nối thành công, tiếp tục hoạt động bình thường.
-6. Nếu thất bại, tiếp tục thử lại cho đến khi hết số lần cho phép.
-
-Thời gian chờ giữa các lần thử tăng dần theo công thức:
-
-```js
-Math.min(30_000, reconnectDelayMs * 2 ** attempt);
-```
-
-Thời gian chờ tối đa là 30 giây.
-
-Ví dụ, nếu sử dụng cấu hình mặc định, thời gian chờ sẽ lần lượt tăng lên:
-
-- Lần thử thứ nhất: 1 giây.
-- Lần thử thứ hai: 2 giây.
-- Lần thử thứ ba: 4 giây.
-- Lần thử thứ tư: 8 giây.
-- Lần thử thứ năm: 16 giây.
-
-Khi vượt quá số lần thử trong một đợt mà vẫn không kết nối được, listener sẽ kết thúc với lỗi tương ứng.
-
-Lưu ý: Các kết nối bị đóng bình thường (`closeCode === 1000`) sẽ không được tự động kết nối lại.
-
----
-
-## 👥 Sử dụng nhiều tài khoản Messenger
-
-Thư viện cho phép kết nối nhiều tài khoản trong cùng một chương trình.
-
-Mỗi tài khoản sẽ có listener riêng và có thể nhận sự kiện độc lập.
-
-Ví dụ:
-
-```js
-const { listen } = require("./index");
-
-async function main() {
-  const listenerA = await listen(cookieA, (message) => {
-    console.log("[Account A]", message);
-  });
-
-  const listenerB = await listen(cookieB, (message) => {
-    console.log("[Account B]", message);
-  });
-
-  return { listenerA, listenerB };
+### 2. Dán cookie Facebook
+Tạo file **`cookie.txt`** ở thư mục gốc **hoặc** **`bot/cookie.txt`** (cả 2 đã được `.gitignore` bảo vệ). Bot tự ưu tiên file được sửa gần nhất và tự parse JSON export nếu có.
+
+### 3. Cấu hình quyền & tùy chọn
+Mở **`bot/config.json`**:
+```json
+{
+  "BOTNAME": "An Thuyên",
+  "PREFIX": "!",
+  "ADMINBOT": [],
+  "NDH": [],
+  "GROQ_API_KEY": "YOUR_GROQ_API_KEY_HERE",
+  "adminOnly": false,
+  "qtvOnly": false,
+  "allowDirectMessage": true,
+  "reactDislikeToUnsend": true,
+  "groupWatcherEnabled": true,
+  "groupWatcherIntervalMs": 3000,
+  "mediaPrewarmEnabled": true,
+  "mediaPrewarmPerCategory": 10,
+  "mediaPrewarmIntervalMs": 45000
 }
-
-main().catch(console.error);
+```
+Và thêm UID Facebook được phép dùng lệnh **Developer** vào **`bot/commands/Deverloper/dev.json`**:
+```json
+{
+  "DEVELOPERS": [
+    "UID_CUA_BAN"
+  ]
+}
 ```
 
-### Quản lý API theo từng tài khoản
-
-Khi sử dụng nhiều tài khoản, nên gọi API thông qua listener tương ứng.
-
-```js
-const listenerA = await listen(cookieA);
-const listenerB = await listen(cookieB);
-
-await listenerA.api.example();
-await listenerB.api.example();
+### 4. Khởi chạy
+```bash
+node run.js
 ```
-
-Điều này giúp xác định đúng tài khoản đang được sử dụng khi thực hiện chức năng.
-
-Nếu sử dụng API chung `api` trong khi có nhiều phiên Messenger đang hoạt động, thư viện có thể không xác định được phiên phù hợp và sẽ báo lỗi.
+- Nhấn **`Ctrl+C`** để dừng gọn gàng.
+- Gõ **`!rs`** trong chat (bằng nick Developer) để tự khởi động lại ngay trong cùng cửa sổ terminal.
 
 ---
 
-## 🧩 Mở rộng chức năng
+## 🔐 Hệ thống phân quyền
 
-Một trong những điểm quan trọng của thư viện là khả năng tự động tải các chức năng mở rộng từ thư mục:
-
-```text
-features/job/
-```
-
-Bạn không cần thêm từng module vào file chính. Chỉ cần tạo file JavaScript mới và export đúng cấu trúc là thư viện có thể tự động tải.
-
-### Cách tạo một chức năng mới
-
-Ví dụ, tạo file:
-
-```text
-features/job/example.js
-```
-
-Nội dung:
-
-```js
-module.exports = (context) => {
-  return async function example() {
-    const phien = context.layPhien();
-
-    console.log("User ID:", phien.userID);
-  };
-};
-```
-
-Có hai yêu cầu:
-
-1. File phải export một hàm nhận `context`.
-2. Hàm đó phải trả về một hàm xử lý.
-
-Khi thư viện khởi động, module sẽ được tự động tải và đăng ký vào API.
-
-### Sử dụng chức năng đã tạo
-
-```js
-const { listen } = require("./index");
-
-const listener = await listen(cookie);
-
-await listener.api.example();
-```
-
-Trong ví dụ này:
-
-- `example.js` là tên file.
-- `example` là tên chức năng được đăng ký.
-- `context` chứa những thông tin và chức năng được cung cấp cho module.
-
-Tên chức năng được lấy từ tên file, không bao gồm phần mở rộng `.js`.
-
-Ví dụ:
-
-| Tên file | Tên API |
-|---|---|
-| `example.js` | `api.example()` |
-| `sendMessage.js` | `api.sendMessage()` |
-| `getThreads.js` | `api.getThreads()` |
-
-Mỗi file được tải theo thứ tự tên file để đảm bảo thứ tự khởi tạo ổn định.
-
-Nếu file không export đúng định dạng hoặc không trả về một hàm, quá trình khởi tạo sẽ báo lỗi.
+| Cấp độ | Vai trò | Nguồn cấu hình |
+|---|---|---|
+| `0` | Mọi người | Mặc định |
+| `1` | Quản trị viên nhóm (QTV) | Tự kiểm tra qua `api.getThreadInfo` (kèm `forceRefresh`) |
+| `2` | Người hỗ trợ (NDH) | `NDH` trong `bot/config.json` / `bot/data/settings.json` |
+| `3` | ADMIN BOT | `ADMINBOT` trong `bot/config.json` / `bot/data/settings.json` |
+| `4` | **DEVELOPER** | `DEVELOPERS` trong `bot/commands/Deverloper/dev.json` |
 
 ---
 
-## 🛑 Dừng listener bằng AbortSignal
+## 📋 Danh sách 34 lệnh
 
-Ngoài phương thức `close()`, bạn cũng có thể sử dụng `AbortController` để chủ động quản lý thời gian hoạt động của listener.
+### 💻 Developer (`9` lệnh — quyền `4`)
+| Lệnh | Aliases | Mô tả |
+|---|---|---|
+| `box` | `server`, `sever`, `guilds`, `groups` | Xem danh sách box, xem info, thêm thành viên, rời box |
+| `cmd` | `command`, `editcmd` | Xem, đọc code, sửa (tự check cú pháp & reload), tạo, xóa lệnh |
+| `dev` | `developer`, `devs` | Xem/thêm/gỡ UID Developer trong `dev.json`, gọi `dev term` |
+| `eval` | `js`, `runjs` | Thực thi nhanh JavaScript async để debug nóng |
+| `file` | `fs`, `tep` | `ls`, `read`, `write`, `append`, `replace`, `del` tệp trong dự án |
+| `rs` | `restart`, `reboot` | Khởi động lại bot sạch trong cùng cửa sổ terminal |
+| `rscm` | `reload`, `reloadcmd`, `reloadcommands` | Tải lại toàn bộ lệnh & utils |
+| `shell` | `sh`, `terminal` | Chạy lệnh terminal từ xa (timeout 15s) |
+| `term` | `logs`, `console`, `log` | Xem các dòng log đang chạy gần nhất trên terminal |
 
-Ví dụ:
+### 👑 Quản trị (`6` lệnh)
+| Lệnh | Quyền | Mô tả |
+|---|---|---|
+| `admin` | `2` | Quản lý ADMIN BOT, NDH, chế độ `only` / `qtvonly` |
+| `ban` | `1` | Cấm thành viên (mời ra + lưu `banned.json` tự đá khi vào lại) |
+| `clean` | `1` | Thu hồi hàng loạt tin nhắn gần đây của bot |
+| `kick` | `1` | Đá thành viên ra khỏi nhóm |
+| `setprefix` | `1` | Đổi tiền tố lệnh riêng cho từng nhóm |
+| `welcome` | `1` | Bật/tắt & tùy chỉnh lời chào thành viên mới, autogreet, chào theo giờ |
 
-```js
-const { listen } = require("./index");
+### 🛠️ Hệ thống & Tiện ích (`11` lệnh)
+| Lệnh | Aliases | Mô tả |
+|---|---|---|
+| `help` | `menu` | Danh sách toàn bộ lệnh hoặc chi tiết 1 lệnh |
+| `ping` | `p` | Kiểm tra độ trễ phản hồi |
+| `uptime` | `upt` | Xem thời gian chạy, RAM, hệ thống, số lệnh |
+| `info` | `userinfo`, `whois` | Xem thông tin Facebook theo reply/tag/UID |
+| `unsend` | `gỡ`, `go`, `uns`, `thuhoi`, `xoa` | Thu hồi tin nhắn bot (khi reply hoặc tin gần nhất) |
+| `sailenh` | `uptvid`, `vd` | Phản hồi uptime kèm video khi chỉ gõ mỗi prefix (`!`) |
+| `troll` | `trollicon`, `autofake`, `thaicon` | Tự động thả cảm xúc vào mọi tin nhắn của 1 người |
+| `bot` | `ai`, `chat` | Chat AI (Groq) và bật/tắt tự trả lời khi gọi `"bot"` |
+| `anh` | `beanh`, `chatbot` | Alias của `bot` |
+| `annie` | `support`, `callad`, `lienhe`, `trogiup` | Gửi yêu cầu hỗ trợ đến các ADMIN BOT |
+| `chao` | `chaotime`, `timegreet` | Bật/tắt/test lời chào tự động theo giờ (7h, 11h, 18h, 22h) |
 
-const controller = new AbortController();
+### 🎵 Nhạc (`2` lệnh)
+| Lệnh | Aliases | Mô tả |
+|---|---|---|
+| `sing` | `play`, `nhac`, `music`, `baihat`, `audio` | Tìm 10 bài trên YouTube → reply `1`–`10` tải **âm thanh `.m4a`** gửi lên |
+| `ytdl` | `playaudio`, `mp3`, `playsong` | Alias của `sing` |
 
-const listener = await listen(cookie, (message) => {
-  console.log(message);
-}, {
-  signal: controller.signal
-});
-
-// Khi muốn dừng listener
-controller.abort();
-
-await listener.closed;
-```
-
-Khi tín hiệu bị hủy, listener sẽ tiến hành đóng các kết nối liên quan và giải phóng tài nguyên.
-
-Cách này hữu ích khi bạn muốn quản lý nhiều listener theo vòng đời của một tác vụ hoặc một chương trình lớn hơn.
+### 🎬 Phương tiện (`6` lệnh — video media không cần prefix)
+| Lệnh | Aliases | Mô tả |
+|---|---|---|
+| `ytb` | `video`, `yt`, `youtube` | Tìm 10 video YouTube → reply `1`–`10` tải **video MP4** gửi lên |
+| `anime` | `vdanime`, `wibu` | Gửi video Anime ngẫu nhiên (`bot/data/media/anime.json`) |
+| `ff` | `freefire`, `vdff` | Gửi video Free Fire ngẫu nhiên (`bot/data/media/ff.json`) |
+| `gai` | `gái`, `girl`, `vdgai`, `vdgái` | Gửi video gái xinh ngẫu nhiên (`bot/data/media/gai.json`) |
+| `sad` | `mood`, `tamtrang`, `vdsad` | Gửi video tâm trạng ngẫu nhiên (`bot/data/media/sad.json`) |
+| `trai` | `boy`, `vdtrai`, `traidep` | Gửi video trai đẹp ngẫu nhiên (`bot/data/media/trai.json`) |
 
 ---
 
 ## 📂 Cấu trúc thư mục
 
 ```text
-project/
-│
-├── index.js
-│
-├── shared/
-│   ├── page.js
-│   ├── socket.js
-│   │
-│   └── events/
-│       └── merge/
-│           └── queue.js
-│
-├── features/
-│   │
-│   ├── job/
-│   │   └── *.js
-│   │
-│   ├── lightspeed/
-│   │   └── connection/
-│   │       └── connect.js
-│   │
-│   ├── e2ee/
-│   │   └── connection/
-│   │       ├── ignition/
-│   │       └── session/
-│   │
-│   └── models/
-│       ├── e2ee/
-│       │   └── session/
-│       │       └── messages.js
-│       │
-│       └── mailbox.js
-│
-└── README.md
+.
+├── run.js                    # Entry point + Neon Aurora UI + auto-restart supervisor
+├── connect.js                # Khởi tạo kết nối Messenger Listener & nạp features/job
+├── package.json
+├── bot/
+│   ├── index.js              # Bộ nạp lệnh, dispatch sự kiện, reply, media, prewarm
+│   ├── config.json           # Cấu hình prefix, admin, AI, watcher, prewarm
+│   ├── commands/
+│   │   ├── Deverloper/       # Bộ lệnh Developer + dev.json
+│   │   ├── admin/            # Lệnh quản trị nhóm
+│   │   ├── general/          # Tiện ích, hệ thống, sing, ytb
+│   │   └── media/            # Video media không cần prefix
+│   ├── utils/                # groupWatcher, youtube, mediaPicker, logBuffer, settings...
+│   ├── data/                 # settings.json, troll.json, banned.json, media/*.json
+│   └── bin/                  # (local, .gitignore) yt-dlp.exe, ffmpeg.exe
+├── features/                 # Core Lightspeed, E2EE, models & API jobs (gồm sendAttachment.js)
+└── shared/                   # HTTP client, WebSocket, DGW framing, event merge
 ```
 
-### Vai trò của từng thư mục
-
-| Thư mục / File | Chức năng |
-|---|---|
-| `index.js` | Điểm khởi đầu, quản lý kết nối và cung cấp API cho người dùng. |
-| `shared/` | Chứa các chức năng được sử dụng chung trong dự án. |
-| `shared/page.js` | Xử lý Cookie, tải trang Messenger và tạo HTTP client. |
-| `shared/socket.js` | Quản lý kết nối WebSocket. |
-| `shared/events/` | Xử lý và kết hợp các sự kiện nhận được. |
-| `features/job/` | Chứa các chức năng mở rộng do người dùng hoặc dự án bổ sung. |
-| `features/lightspeed/` | Chứa các thành phần phục vụ kết nối Lightspeed. |
-| `features/e2ee/` | Chứa các thành phần xử lý kết nối và sự kiện E2EE. |
-| `features/models/` | Chứa các thành phần quản lý dữ liệu tin nhắn và hộp thư. |
-
 ---
 
-## ❗ Xử lý một số lỗi thường gặp
+## 🔐 Bảo mật & lưu ý
 
-### Không thể kết nối Messenger
-
-Một số nguyên nhân có thể xảy ra:
-
-- Cookie không hợp lệ.
-- Cookie đã hết hạn.
-- Tài khoản cần xác minh lại.
-- Kết nối Internet không ổn định.
-- Messenger thay đổi cách hoạt động khiến quá trình kết nối không còn tương thích.
-
-Hãy kiểm tra lại Cookie và đảm bảo tài khoản vẫn có thể truy cập Messenger bình thường.
-
-### Liên tục bị mất kết nối
-
-Nếu listener thường xuyên bị ngắt kết nối, hãy kiểm tra:
-
-- Chất lượng kết nối Internet.
-- Trạng thái hoạt động của Facebook.
-- Những lỗi được ghi nhận thông qua `onError`.
-
-Bạn cũng có thể điều chỉnh `reconnectDelayMs` và `maxReconnectAttempts` để phù hợp với môi trường sử dụng.
-
-### Không nhận được sự kiện
-
-Hãy kiểm tra:
-
-- Listener đã khởi tạo thành công chưa.
-- Callback đã được truyền đúng cách chưa.
-- Kết nối Messenger có đang hoạt động không.
-- Sự kiện có thuộc loại được các module hiện tại xử lý hay không.
-
-### Không sử dụng được API mở rộng
-
-Nếu không tìm thấy một chức năng trong `listener.api`, hãy kiểm tra:
-
-- File có nằm trực tiếp trong `features/job` không.
-- File có phần mở rộng `.js` không.
-- File có export đúng định dạng không.
-- Hàm khởi tạo có trả về một hàm xử lý không.
-
----
-
-## 🔐 Bảo mật và lưu ý khi sử dụng
-
-Cookie Facebook có thể được sử dụng để truy cập tài khoản của bạn. Vì vậy, hãy bảo quản Cookie cẩn thận.
-
-Một số lưu ý:
-
-- Không công khai Cookie trên GitHub.
-- Không gửi Cookie cho người không đáng tin cậy.
-- Không lưu Cookie trực tiếp trong source code nếu dự án được chia sẻ công khai.
-- Nên sử dụng biến môi trường hoặc phương pháp lưu trữ thông tin bí mật phù hợp.
-- Không ghi toàn bộ Cookie ra console hoặc file log.
-- Chỉ sử dụng thư viện với tài khoản mà bạn có quyền truy cập.
-
-Ngoài ra, việc sử dụng các kết nối không chính thức với Messenger có thể bị ảnh hưởng khi Facebook thay đổi hệ thống. Thư viện không đảm bảo hoạt động liên tục nếu nền tảng thay đổi cách xác thực hoặc truyền dữ liệu.
-
-Người sử dụng cần tự chịu trách nhiệm đối với việc bảo mật tài khoản và tuân thủ các điều khoản áp dụng của nền tảng.
-
-## 📄 License
-
-Dự án hiện chưa xác định giấy phép sử dụng.
-
-Nếu muốn công khai hoặc cho phép người khác sử dụng source code, hãy bổ sung file `LICENSE` để quy định rõ quyền sử dụng, chỉnh sửa và phân phối.
-
----
-
-## 💬 Tổng kết
-
-Messenger Listener được xây dựng nhằm đơn giản hóa việc kết nối và làm việc với Facebook Messenger trong môi trường Node.js.
-
-Thư viện đảm nhiệm những công việc quan trọng như kết nối, nhận sự kiện, quản lý phiên, đồng bộ dữ liệu và xử lý kết nối lại. Đồng thời, hệ thống module mở rộng cho phép bổ sung chức năng mà không cần thay đổi cấu trúc chính.
-
-Bạn có thể sử dụng thư viện làm nền tảng để phát triển những ứng dụng cần tương tác với Messenger, xử lý tin nhắn hoặc quản lý nhiều tài khoản trong cùng một chương trình.
-
-**Messenger Listener – Kết nối đơn giản, xử lý linh hoạt, dễ dàng mở rộng.**
+- **Không bao giờ commit** `cookie.txt`, `bot/cookie.txt`, `GROQ_API_KEY`, `/data/` (khóa E2EE & `mailbox.sqlite`), `bot/bin/`, `bot/temp/` hay `bot/data/media_cache.json` (tất cả đã được thêm vào `.gitignore`).
+- **Chỉ nên chạy bằng tài khoản phụ**, vì mọi công cụ dùng cookie/API không chính thức đều có rủi ro bị Facebook checkpoint hoặc hạn chế tính năng.
+- **Lưu ý E2EE:** đoạn chat mã hóa đầu cuối hiện hỗ trợ gửi/nhận **văn bản**; các lệnh media/nhạc/video trong E2EE sẽ tự fallback về gửi kèm link.
+- **Lưu ý `upload.php`:** `mediaID` trả về từ Facebook chỉ dùng được 1 lần / hết hạn nhanh, bot đã tự xử lý fallback khi gặp lỗi `mediaID` hết hạn.

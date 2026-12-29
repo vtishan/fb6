@@ -47,9 +47,11 @@ function parseCookieInput(raw) {
   return text.replace(/^\s*cookie\s*:\s*/i, "");
 }
 function loadCookieFromFiles() {
-  const candidates = [path.join(__dirname, "cookie.txt"), path.join(__dirname, "bot", "cookie.txt")];
-  for (const file of candidates) {
-    if (!fs.existsSync(file)) continue;
+  const candidates = [path.join(__dirname, "bot", "cookie.txt"), path.join(__dirname, "cookie.txt")]
+    .filter((f) => fs.existsSync(f))
+    .map((f) => ({ file: f, mtime: fs.statSync(f).mtimeMs }))
+    .sort((a, b) => b.mtime - a.mtime);
+  for (const { file } of candidates) {
     const parsed = parseCookieInput(fs.readFileSync(file, "utf8"));
     if (parsed) return parsed;
   }

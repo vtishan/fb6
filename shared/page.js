@@ -20,11 +20,26 @@ function docTaiKhoan(cookie) {
 
 async function taiTrangMessenger(cookie, { fetch: tai = globalThis.fetch, signal } = {}) {
   docTaiKhoan(cookie);
-  const phanHoi = await tai("https://www.facebook.com/messages/", {
-    headers: { Cookie: cookie },
-    redirect: "manual",
-    signal,
-  });
+  let url = "https://www.facebook.com/messages/";
+  let phanHoi;
+  for (let i = 0; i < 4; i++) {
+    phanHoi = await tai(url, {
+      headers: { Cookie: cookie },
+      redirect: "manual",
+      signal,
+    });
+    if (phanHoi.status >= 300 && phanHoi.status < 400) {
+      const next = phanHoi.headers.get("location");
+      if (next) {
+        const resolved = new URL(next, url);
+        if (resolved.origin === "https://www.facebook.com" && resolved.pathname.startsWith("/messages/")) {
+          url = resolved.toString();
+          continue;
+        }
+      }
+    }
+    break;
+  }
   if (!phanHoi.ok) throw new Error(`Facebook trả HTTP ${phanHoi.status} khi tải Messenger.`);
   return docCauHinh(await phanHoi.text());
 }

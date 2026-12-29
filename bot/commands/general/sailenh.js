@@ -2,20 +2,20 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { getPrefix } = require("../../utils/settings");
 const { formatShortUptime } = require("../../utils/format");
+const { pickMediaVideo } = require("../../utils/mediaPicker");
 
 const DEFAULT_CATEGORY = "ff";
 const mediaDir = path.join(__dirname, "../../data/media");
 
-function getRandomVideo(category = DEFAULT_CATEGORY) {
+function getRandomVideo(category = DEFAULT_CATEGORY, mediaCache = {}) {
     try {
         if (category && category.toLowerCase() !== "all") {
             const cleanName = category.toLowerCase().replace(".json", "");
             const specificFile = path.join(mediaDir, `${cleanName}.json`);
             if (fs.existsSync(specificFile)) {
                 const list = JSON.parse(fs.readFileSync(specificFile, "utf8"));
-                if (Array.isArray(list) && list.length > 0) {
-                    return { url: list[Math.floor(Math.random() * list.length)], category: cleanName };
-                }
+                const url = pickMediaVideo(list, mediaCache);
+                if (url) return { url, category: cleanName };
             }
         }
 
@@ -28,9 +28,8 @@ function getRandomVideo(category = DEFAULT_CATEGORY) {
                     if (Array.isArray(list)) videos.push(...list);
                 } catch {}
             }
-            if (videos.length > 0) {
-                return { url: videos[Math.floor(Math.random() * videos.length)], category: "all" };
-            }
+            const url = pickMediaVideo(videos, mediaCache);
+            if (url) return { url, category: "all" };
         }
     } catch (e) {
         console.error("[SAILENH] Lỗi tải video:", e.message);
@@ -41,7 +40,7 @@ function getRandomVideo(category = DEFAULT_CATEGORY) {
 async function handlePrefixOnly(ctx, category = DEFAULT_CATEGORY) {
     const currentPrefix = ctx.prefix || getPrefix(ctx.event.threadID);
     const uptimeStr = formatShortUptime(process.uptime());
-    const videoData = getRandomVideo(category);
+    const videoData = getRandomVideo(category, ctx.bot?.mediaCache);
 
     const text = `⏱️ Uptime: ${uptimeStr}\n⚜️ Cậu chưa nhập lệnh! Gõ ${currentPrefix}help để xem danh sách lệnh.`;
     if (videoData?.url && typeof ctx.replyMedia === "function") {

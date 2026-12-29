@@ -16,7 +16,31 @@ async function safeUnsend(ctx, messageID) {
 async function sendVideoItem(ctx, item) {
     let dl = null;
     let loadingMsg = null;
+    const cacheKey = `yt_video:${item.id || item.url}`;
+    const sendOpts = {
+        isGroup: Boolean(ctx.event.isGroup),
+        ...(ctx.event.isE2EE ? { isE2EE: true } : {})
+    };
     try {
+        // 1. Thử gửi tức thì từ cache (bỏ qua tải yt-dlp/ffmpeg & upload lại)
+        const fastCaption =
+            `🎬 ${item.title}\n` +
+            `👤 Kênh: ${item.channel}\n` +
+            `⏱️ Thời lượng: ${item.duration} | ⚡ Gửi nhanh từ cache\n` +
+            `🕒 ${formatDateTime(new Date())}`;
+        const fast = await ctx.bot.sendCachedMediaByKey?.(
+            cacheKey,
+            fastCaption,
+            ctx.event.threadID,
+            ctx.event.messageID || null,
+            sendOpts
+        );
+        if (fast) {
+            logBot("YTB", `Đã gửi nhanh video từ cache!`, ANSI.green);
+            return fast;
+        }
+
+        // 2. Chưa có cache → tải bằng yt-dlp/ffmpeg và lưu mediaID
         logBot("YTB", `Bắt đầu tải video: "${item.title}" (${item.duration})`, ANSI.cyan);
         loadingMsg = await ctx.reply(`⏳ Đang tải video:\n🎬 ${item.title}\nVui lòng chờ giây lát…`);
 
@@ -33,7 +57,8 @@ async function sendVideoItem(ctx, item) {
         const sent = await ctx.replyFile(dl.filePath, caption, {
             mimeType: "video/mp4",
             filename: dl.fileName,
-            fallbackUrl: item.url
+            fallbackUrl: item.url,
+            cacheKey
         });
         logBot("YTB", `Đã gửi video thành công!`, ANSI.green);
         return sent;

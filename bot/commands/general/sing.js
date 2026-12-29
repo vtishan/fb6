@@ -16,7 +16,32 @@ async function safeUnsend(ctx, messageID) {
 async function sendAudioItem(ctx, item) {
     let dl = null;
     let loadingMsg = null;
+    const cacheKey = `yt_audio:${item.id || item.url}`;
+    const sendOpts = {
+        isGroup: Boolean(ctx.event.isGroup),
+        ...(ctx.event.isE2EE ? { isE2EE: true } : {})
+    };
     try {
+        // 1. Thử gửi tức thì từ cache (bỏ qua tải yt-dlp & upload lại)
+        const fast = await ctx.bot.sendCachedMediaByKey?.(
+            cacheKey,
+            "",
+            ctx.event.threadID,
+            ctx.event.messageID || null,
+            sendOpts
+        );
+        if (fast) {
+            await ctx.reply(
+                `🎶 ${item.title}\n` +
+                `👤 Kênh: ${item.channel}\n` +
+                `⏱️ Thời lượng: ${item.duration} | ⚡ Gửi nhanh từ cache\n` +
+                `🕒 ${formatDateTime(new Date())}`
+            );
+            logBot("SING", `Đã gửi nhanh âm thanh từ cache!`, ANSI.green);
+            return fast;
+        }
+
+        // 2. Chưa có cache → tải bằng yt-dlp và lưu mediaID
         logBot("SING", `Bắt đầu tải âm thanh: "${item.title}" (${item.duration})`, ANSI.cyan);
         loadingMsg = await ctx.reply(`⏳ Đang tải âm thanh:\n🎵 ${item.title}\nVui lòng chờ giây lát…`);
 
@@ -33,7 +58,8 @@ async function sendAudioItem(ctx, item) {
         const sent = await ctx.replyFile(dl.filePath, "", {
             mimeType: dl.fileName.endsWith(".m4a") ? "audio/mp4" : "audio/mpeg",
             filename: dl.fileName,
-            fallbackUrl: item.url
+            fallbackUrl: item.url,
+            cacheKey
         });
 
         // Messenger voice clip không hiện text chung trong bong bóng sóng âm → gửi kèm tin nhắn thông tin bài hát

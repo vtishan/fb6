@@ -158,7 +158,9 @@ async function downloadWithYtDlp(urlOrId, mode = "audio") {
 
     const ffmpegPath = getFfmpegPath();
     const format = mode === "audio"
-        ? "bestaudio[ext=m4a][filesize<=25M]/bestaudio[ext=m4a]/bestaudio[protocol^=m3u8]/bestaudio"
+        ? (ffmpegPath
+            ? "234/233/bestaudio[protocol^=m3u8]/bestaudio[ext=m4a][filesize<=25M]/bestaudio[ext=m4a]/bestaudio"
+            : "bestaudio[ext=m4a][filesize<=25M]/bestaudio[ext=m4a]/bestaudio[protocol^=m3u8]/bestaudio")
         : (ffmpegPath
             ? "230+234/bestvideo[protocol^=m3u8][height<=360]+bestaudio[protocol^=m3u8]/229+234/bestvideo[ext=mp4][vcodec^=avc1][height<=360]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[ext=mp4]/18/best"
             : "best[ext=mp4][filesize<=25M]/best[ext=mp4]/18/best");
@@ -166,7 +168,9 @@ async function downloadWithYtDlp(urlOrId, mode = "audio") {
     const args = [
         "--no-playlist",
         "--no-warnings",
-        ...(mode === "video" && ffmpegPath ? ["--ffmpeg-location", ffmpegPath, "--merge-output-format", "mp4"] : []),
+        ...(ffmpegPath ? ["--ffmpeg-location", ffmpegPath] : []),
+        ...(mode === "audio" && ffmpegPath ? ["-x", "--audio-format", "m4a"] : []),
+        ...(mode === "video" && ffmpegPath ? ["--merge-output-format", "mp4"] : []),
         ...(mode === "video" && !ffmpegPath ? ["--extractor-args", "youtube:player_client=android_vr,default"] : []),
         "--max-filesize", "25m",
         "-f", format,

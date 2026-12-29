@@ -111,18 +111,21 @@ module.exports = (context) => function sendAttachment(source, threadID, options 
   try {
     const phien = context.layPhien();
     if (!phien) throw new Error("Chưa mở phiên Messenger để gửi media.");
-    threadID = docID(threadID, "threadID");
+    const uploadOnly = options.uploadOnly === true;
+    threadID = uploadOnly ? (threadID == null ? phien.userID : docID(threadID, "threadID")) : docID(threadID, "threadID");
     const replyID = options.replyToMessageID == null ? null : docID(options.replyToMessageID, "replyToMessageID");
     const signalJob = kiemTraSignal(options.signal);
     const signal = signalJob && phien.signal ? AbortSignal.any([signalJob, phien.signal]) : signalJob ?? phien.signal;
     signal?.throwIfAborted();
 
-    const dich = docDichE2EE(phien, threadID, options);
-    if (dich.isE2EE) {
-      throw new Error("Đoạn chat này là E2EE — chưa hỗ trợ gửi video đính kèm.");
+    if (!uploadOnly) {
+      const dich = docDichE2EE(phien, threadID, options);
+      if (dich.isE2EE) {
+        throw new Error("Đoạn chat này là E2EE — chưa hỗ trợ gửi video đính kèm.");
+      }
+      if (!phien.lightspeed) throw new Error("Kết nối Lightspeed chưa sẵn sàng.");
     }
     if (!phien.httpMessenger) throw new Error("Phiên HTTP Messenger chưa sẵn sàng để tải tệp.");
-    if (!phien.lightspeed) throw new Error("Kết nối Lightspeed chưa sẵn sàng.");
 
     const text = typeof options.text === "string" && options.text.length ? options.text : undefined;
     const cachedMediaID = options.mediaID != null ? String(options.mediaID) : null;
@@ -153,6 +156,10 @@ module.exports = (context) => function sendAttachment(source, threadID, options 
           if (!mediaID) {
             throw new Error(`Messenger không trả về ID media (keys: ${first ? Object.keys(first).join(",") : "empty"}).`);
           }
+        }
+
+        if (uploadOnly) {
+          return { mediaID, uploadOnly: true };
         }
 
         const syncGroup = docSyncGroup(options, phien, threadID);

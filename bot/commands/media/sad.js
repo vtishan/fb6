@@ -1,15 +1,14 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { pickMediaVideo } = require("../../utils/mediaPicker");
 
 const dataPath = path.join(__dirname, "../../data/media/sad.json");
 
-function getRandomVideo() {
+function getRandomVideo(mediaCache) {
     try {
         if (fs.existsSync(dataPath)) {
             const list = JSON.parse(fs.readFileSync(dataPath, "utf8"));
-            if (Array.isArray(list) && list.length > 0) {
-                return list[Math.floor(Math.random() * list.length)];
-            }
+            return pickMediaVideo(list, mediaCache);
         }
     } catch (e) {
         console.error("[MEDIA SAD] Lỗi đọc sad.json:", e.message);
@@ -27,7 +26,7 @@ module.exports = {
     noPrefix: true,
 
     async execute(ctx) {
-        const videoUrl = getRandomVideo();
+        const videoUrl = getRandomVideo(ctx.bot?.mediaCache);
         if (!videoUrl) return ctx.reply("❌ Không thể tải video tâm trạng lúc này!");
         return ctx.replyMedia(videoUrl, "🌧️ Video tâm trạng:");
     }

@@ -53,8 +53,6 @@ function startGroupWatcher(bot, cookie, options = {}) {
         for (const msg of nodes) {
             if (!msg?.message_id) continue;
             if (msg.is_unsent === true || msg.__typename === "UnsentMessage") continue;
-            if (msg.__typename && msg.__typename !== "UserMessage" && !msg.message?.text) continue;
-
             const tsStr = msg.timestamp_precise != null ? String(msg.timestamp_precise) : "0";
             let ts;
             try {
@@ -66,8 +64,33 @@ function startGroupWatcher(bot, cookie, options = {}) {
 
             const messageID = String(msg.message_id);
             const senderID = String(msg.message_sender?.messaging_actor?.id ?? msg.message_sender?.id ?? "");
-            if (!senderID || senderID === String(bot.botID)) continue;
             if (seenIds.has(messageID) || bot.hasSeenMessage?.(messageID)) continue;
+
+            // Xử lý sự kiện thành viên mới vào nhóm (để gửi lời chào mừng / auto-kick ban)
+            if (msg.__typename === "ParticipantsAddedMessage" && Array.isArray(msg.participants_added) && msg.participants_added.length > 0) {
+                const ev = {
+                    type: "event",
+                    logMessageType: "log:subscribe",
+                    threadID: String(threadID),
+                    senderID: senderID || null,
+                    messageID,
+                    timestamp: tsStr,
+                    isGroup: true,
+                    isE2EE: false,
+                    logMessageData: {
+                        addedParticipants: msg.participants_added
+                            .filter((p) => p?.id)
+                            .map((p) => ({ userFbId: String(p.id), fullName: p.name || null }))
+                    },
+                    logMessageBody: msg.snippet || "",
+                    source: "group_watcher"
+                };
+                events.push({ ev, ts });
+                continue;
+            }
+
+            if (msg.__typename && msg.__typename !== "UserMessage" && !msg.message?.text) continue;
+            if (!senderID || senderID === String(bot.botID)) continue;
 
             const body = msg.message?.text ?? msg.snippet ?? "";
             const mentions = {};

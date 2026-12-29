@@ -9,6 +9,7 @@ const { handleBotChat } = require("./utils/beAnhAI");
 const { handleMemberJoin } = require("./utils/welcome");
 const { handlePrefixOnly, handleWrongCommand } = require("./commands/general/sailenh");
 const { startGroupWatcher } = require("./utils/groupWatcher");
+const { buildPrewarmQueue } = require("./utils/mediaPicker");
 const { logBot, ANSI } = require("./utils/format");
 
 const DISLIKE_EMOJIS = new Set(["😡", "😠", "😢", "👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "❌", "🗑️"]);
@@ -55,6 +56,8 @@ function createBot(options = {}) {
         threadPendingReplies: new Map(), // `${threadID}:${authorID}` -> pending reply entry
         schedulerTimer: null,
         groupWatcher: null,
+        prewarmTimer: null,
+        prewarming: false,
 
         registerReply(messageID, entry) {
             const ttlMs = entry.ttlMs ?? 90000;
@@ -103,7 +106,7 @@ function createBot(options = {}) {
 
         async sendFileTracked(filePath, text, threadID, replyToMessageID = null, sendOpts = {}) {
             if (!this.api) throw new Error("API Messenger chưa sẵn sàng.");
-            const { fallbackUrl, mimeType, filename } = sendOpts;
+            const { fallbackUrl, mimeType, filename, cacheKey } = sendOpts;
             if (typeof this.api.sendAttachment === "function" && filePath) {
                 try {
                     const res = await this.api.sendAttachment(filePath, threadID, {
@@ -115,6 +118,10 @@ function createBot(options = {}) {
                         replyToMessageID: replyToMessageID || undefined
                     });
                     if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                    if (cacheKey && res?.mediaID) {
+                        this.mediaCache[cacheKey] = String(res.mediaID);
+                        saveMediaCache(this.mediaCache);
+                    }
                     logBot("MEDIA", `Đã gửi tệp ${filename || path.basename(filePath)} tới ${threadID}`, ANSI.green);
                     return res;
                 } catch (err) {
@@ -123,6 +130,29 @@ function createBot(options = {}) {
             }
             const fallbackText = fallbackUrl ? `${text ? text + "\n" : ""}🔗 ${fallbackUrl}` : text;
             return this.sendTracked(fallbackText, threadID, replyToMessageID, sendOpts);
+        },
+
+        async sendCachedMediaByKey(cacheKey, text, threadID, replyToMessageID = null, sendOpts = {}) {
+            if (!this.api || !cacheKey || typeof this.api.sendAttachment !== "function") return null;
+            const cachedID = this.mediaCache[cacheKey];
+            if (!cachedID) return null;
+            try {
+                const res = await this.api.sendAttachment(null, threadID, {
+                    isGroup: Boolean(sendOpts.isGroup),
+                    ...(sendOpts.isE2EE ? { isE2EE: true } : {}),
+                    mediaID: cachedID,
+                    text: text || undefined,
+                    replyToMessageID: replyToMessageID || undefined
+                });
+                if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                logBot("MEDIA FAST", `Gửi tức thì từ cache [${cacheKey}] (${cachedID})`, ANSI.green);
+                return res;
+            } catch (err) {
+                logBot("MEDIA CACHE MISS", `ID cache [${cacheKey}] hết hạn, tải lại… (${err.message})`, ANSI.yellow);
+                delete this.mediaCache[cacheKey];
+                saveMediaCache(this.mediaCache);
+                return null;
+            }
         },
 
         hasSeenMessage(messageID) {
@@ -326,6 +356,74 @@ function createBot(options = {}) {
             return result;
         },
 
+        startPrewarm(config) {
+            if (this.prewarmTimer || config.mediaPrewarmEnabled === false) return;
+            if (typeof this.api?.sendAttachment !== "function") return;
+            const perCat = Math.max(1, Number(config.mediaPrewarmPerCategory) || 3);
+            const intervalMs = Math.max(15000, Number(config.mediaPrewarmIntervalMs) || 35000);
+            const queue = buildPrewarmQueue(this.mediaCache, perCat);
+            if (!queue.length) {
+                logBot("PREWARM", `Đã đủ cache (${perCat} video/chủ đề)`, ANSI.green);
+                return;
+            }
+            const total = queue.length;
+            let done = 0;
+            const makeBar = (cur, max, w = 12) => {
+                const filled = Math.round((cur / Math.max(1, max)) * w);
+                return `${"█".repeat(filled)}${"░".repeat(Math.max(0, w - filled))}`;
+            };
+            logBot("PREWARM", `Bắt đầu pre-warm nhẹ ${total} video (${perCat}/chủ đề • mỗi ${intervalMs / 1000}s / 1 video)`, ANSI.cyan);
+
+            const step = async () => {
+                if (this.prewarming || !queue.length) return;
+                const item = queue.shift();
+                if (!item || this.mediaCache[item.url]) return;
+                this.prewarming = true;
+                const idx = done + 1;
+                let tempPath = null;
+                try {
+                    const tempDir = path.join(__dirname, "temp");
+                    fs.mkdirSync(tempDir, { recursive: true });
+                    tempPath = path.join(tempDir, `pw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp4`);
+                    logBot("PREWARM", `[${idx}/${total}] ⬇ Đang tải [${item.category}]…`, ANSI.cyan);
+
+                    const resDl = await fetch(item.url, { signal: AbortSignal.timeout(30000) });
+                    if (!resDl.ok) throw new Error(`HTTP ${resDl.status}`);
+                    const buf = Buffer.from(await resDl.arrayBuffer());
+                    if (buf.byteLength > 25 * 1024 * 1024) throw new Error(">25MB");
+                    fs.writeFileSync(tempPath, buf);
+                    const mb = (buf.byteLength / 1024 / 1024).toFixed(2);
+                    logBot("PREWARM", `[${idx}/${total}] ⬆ Đang upload [${item.category}] (${mb} MB) lên Facebook…`, ANSI.blue);
+
+                    const res = await this.api.sendAttachment(tempPath, this.botID, { uploadOnly: true });
+                    if (res?.mediaID) {
+                        this.mediaCache[item.url] = String(res.mediaID);
+                        saveMediaCache(this.mediaCache);
+                        done++;
+                        const pct = Math.round((done / total) * 100);
+                        logBot("PREWARM", `[${makeBar(done, total)}] ${pct}% (${done}/${total}) ✔ Đã cache [${item.category}] ${res.mediaID}`, ANSI.green);
+                    }
+                } catch (err) {
+                    done++;
+                    logBot("PREWARM WARN", `[${idx}/${total}] [${item.category}] ${err.message}`, ANSI.yellow);
+                } finally {
+                    this.prewarming = false;
+                    if (tempPath && fs.existsSync(tempPath)) {
+                        try { fs.unlinkSync(tempPath); } catch {}
+                    }
+                    if (!queue.length && this.prewarmTimer) {
+                        clearInterval(this.prewarmTimer);
+                        this.prewarmTimer = null;
+                        logBot("PREWARM", `[${makeBar(total, total)}] 100% — Hoàn tất pre-warm nhẹ!`, ANSI.green);
+                    }
+                }
+            };
+
+            this.prewarmTimer = setInterval(() => { step().catch(() => {}); }, intervalMs);
+            this.prewarmTimer.unref?.();
+            setTimeout(() => { step().catch(() => {}); }, 8000).unref?.();
+        },
+
         attachListener(listener, watcherOptions = {}) {
             if (listener?.api) this.api = listener.api;
             if (!this.schedulerTimer) {
@@ -335,9 +433,10 @@ function createBot(options = {}) {
             if (!this.groupWatcher && this.cookie && config.groupWatcherEnabled !== false) {
                 this.groupWatcher = startGroupWatcher(this, this.cookie, {
                     ...watcherOptions,
-                    intervalMs: config.groupWatcherIntervalMs ?? 12000
+                    intervalMs: config.groupWatcherIntervalMs ?? 3000
                 });
             }
+            this.startPrewarm(config);
             logBot(
                 "BOT READY",
                 `Đã nạp ${this.commands.size} lệnh | Prefix mặc định: "${config.PREFIX || "!"}" | Bot UID: ${this.botID || "—"}`,
@@ -353,6 +452,10 @@ function createBot(options = {}) {
             if (this.groupWatcher) {
                 this.groupWatcher.stop();
                 this.groupWatcher = null;
+            }
+            if (this.prewarmTimer) {
+                clearInterval(this.prewarmTimer);
+                this.prewarmTimer = null;
             }
         },
 
@@ -397,6 +500,10 @@ function createBot(options = {}) {
                 event.type === "subscribe" ||
                 event.type === "participant_added"
             ) {
+                if (event.messageID) {
+                    if (this.hasSeenMessage(event.messageID)) return;
+                    this.markMessageSeen(event.messageID);
+                }
                 await handleMemberJoin(this, event);
                 return;
             }

@@ -48,7 +48,10 @@ function getConfig() {
         allowDirectMessage: true,
         reactDislikeToUnsend: true,
         groupWatcherEnabled: true,
-        groupWatcherIntervalMs: 3000
+        groupWatcherIntervalMs: 3000,
+        mediaPrewarmEnabled: true,
+        mediaPrewarmPerCategory: 10,
+        mediaPrewarmIntervalMs: 45000
     };
     const cfg = readJsonSafe(configPath, fallback);
     return { ...fallback, ...cfg };

@@ -1,7 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { getConfig, getSettings, getPrefix, isAdmin } = require("./utils/settings");
-const { checkPermission, ROLE_NAMES } = require("./utils/permissions");
+const { checkPermission, isDeveloper, ROLE_NAMES } = require("./utils/permissions");
 const { handleTrollReaction } = require("./utils/trollManager");
 const { handleAutoGreeting } = require("./utils/autoGreeting");
 const { startTimeGreetingScheduler } = require("./utils/timeGreeting");
@@ -10,11 +10,35 @@ const { handleMemberJoin } = require("./utils/welcome");
 const { handlePrefixOnly, handleWrongCommand } = require("./commands/general/sailenh");
 const { startGroupWatcher } = require("./utils/groupWatcher");
 const { buildPrewarmQueue } = require("./utils/mediaPicker");
+const { recordInteraction, flushChecktt } = require("./utils/checktt");
+const { handleAFKEvent } = require("./utils/afk");
+const { flushEconomy } = require("./utils/economy");
+const { getAntiConfig } = require("./utils/anti");
 const { logBot, ANSI } = require("./utils/format");
 
-const DISLIKE_EMOJIS = new Set(["😡", "😠", "😢", "👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "❌", "🗑️"]);
+const DISLIKE_EMOJIS = new Set(["😡", "😠", "😢", "👎", "👎🏻", "👎🏼", "👎🏽", "👎🏾", "👎🏿", "❌", "🗑", "🗑️"]);
+const normalizeEmoji = (e) => String(e || "").trim().replace(/\uFE0F/g, "");
 const MAX_TRACKED_MESSAGES = 30;
 const MEDIA_CACHE_PATH = path.join(__dirname, "data", "media_cache.json");
+const NOTI_MESSAGES_PATH = path.join(__dirname, "data", "noti_messages.json");
+
+function loadNotiMessages() {
+    try {
+        if (fs.existsSync(NOTI_MESSAGES_PATH)) {
+            const raw = fs.readFileSync(NOTI_MESSAGES_PATH, "utf8");
+            const data = raw.trim() ? JSON.parse(raw) : {};
+            return data && typeof data === "object" ? data : {};
+        }
+    } catch {}
+    return {};
+}
+
+function saveNotiMessages(map) {
+    try {
+        fs.mkdirSync(path.dirname(NOTI_MESSAGES_PATH), { recursive: true });
+        fs.writeFileSync(NOTI_MESSAGES_PATH, JSON.stringify(map, null, 2), "utf8");
+    } catch {}
+}
 
 function loadMediaCache() {
     try {
@@ -44,6 +68,7 @@ function createBot(options = {}) {
         api: options.api || null,
         cookie: options.cookie || "",
         botID: options.botID || extractBotIDFromCookie(options.cookie),
+        startedAt: Date.now(),
         commands: new Map(),
         aliases: new Map(),
         cooldowns: new Map(),
@@ -52,6 +77,7 @@ function createBot(options = {}) {
         seenMessages: new Set(), // Chống xử lý trùng giữa Lightspeed & Group Watcher
         userNameCache: new Map(),
         mediaCache: loadMediaCache(),
+        notiMessages: loadNotiMessages(),
         handleReplies: new Map(), // messageID -> pending reply entry
         threadPendingReplies: new Map(), // `${threadID}:${authorID}` -> pending reply entry
         schedulerTimer: null,
@@ -88,6 +114,31 @@ function createBot(options = {}) {
             }
         },
 
+        trackNotiMessage(messageID, meta = {}) {
+            if (!messageID) return;
+            const id = String(messageID);
+            this.notiMessages[id] = {
+                threadID: meta.threadID ? String(meta.threadID) : null,
+                threadName: meta.threadName || null,
+                text: typeof meta.text === "string" ? meta.text.slice(0, 200) : "",
+                devID: meta.devID ? String(meta.devID) : null,
+                sentAt: meta.sentAt || Date.now()
+            };
+            const keys = Object.keys(this.notiMessages);
+            if (keys.length > 200) {
+                for (const oldKey of keys.slice(0, keys.length - 200)) {
+                    delete this.notiMessages[oldKey];
+                }
+            }
+            saveNotiMessages(this.notiMessages);
+        },
+
+        findNotiMessage(event) {
+            const replyMsgID = event.messageReply?.messageID ? String(event.messageReply.messageID) : null;
+            if (!replyMsgID) return null;
+            return this.notiMessages[replyMsgID] || null;
+        },
+
         findPendingReply(event) {
             const now = Date.now();
             const replyMsgID = event.messageReply?.messageID ? String(event.messageReply.messageID) : null;
@@ -117,7 +168,10 @@ function createBot(options = {}) {
                         text: text || undefined,
                         replyToMessageID: replyToMessageID || undefined
                     });
-                    if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                    if (res?.messageID) {
+                        this.trackBotMessage(threadID, res.messageID);
+                        if (sendOpts.isGroup && this.botID) recordInteraction(threadID, this.botID);
+                    }
                     if (cacheKey && res?.mediaID) {
                         this.mediaCache[cacheKey] = String(res.mediaID);
                         saveMediaCache(this.mediaCache);
@@ -197,7 +251,8 @@ function createBot(options = {}) {
         },
 
         isDislikeEmoji(emoji) {
-            return DISLIKE_EMOJIS.has(String(emoji || "").trim());
+            const raw = String(emoji || "").trim();
+            return DISLIKE_EMOJIS.has(raw) || DISLIKE_EMOJIS.has(normalizeEmoji(raw));
         },
 
         async sendTracked(text, threadID, replyToMessageID = null, sendOpts = {}) {
@@ -212,7 +267,10 @@ function createBot(options = {}) {
                     throw err;
                 }
             }
-            if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+            if (res?.messageID) {
+                this.trackBotMessage(threadID, res.messageID);
+                if (sendOpts.isGroup && this.botID) recordInteraction(threadID, this.botID);
+            }
             return res;
         },
 
@@ -229,7 +287,10 @@ function createBot(options = {}) {
                             text: text || undefined,
                             replyToMessageID: replyToMessageID || undefined
                         });
-                        if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                        if (res?.messageID) {
+                        this.trackBotMessage(threadID, res.messageID);
+                        if (sendOpts.isGroup && this.botID) recordInteraction(threadID, this.botID);
+                    }
                         logBot("MEDIA FAST", `Gửi tức thì từ cache (${cachedID}) tới ${threadID}`, ANSI.green);
                         return res;
                     } catch (err) {
@@ -251,10 +312,26 @@ function createBot(options = {}) {
                     } catch {}
                     tempPath = path.join(tempDir, `${Date.now()}_${Math.random().toString(36).slice(2, 8)}${ext}`);
 
-                    const resDownload = await fetch(mediaUrl, { signal: AbortSignal.timeout(30000) });
-                    if (!resDownload.ok) throw new Error(`Tải video thất bại (HTTP ${resDownload.status})`);
                     const maxBytes = 25 * 1024 * 1024;
-                    const buf = Buffer.from(await resDownload.arrayBuffer());
+                    let buf = null;
+                    let lastDlErr = null;
+                    for (let attempt = 1; attempt <= 2; attempt++) {
+                        try {
+                            const resDownload = await fetch(mediaUrl, { signal: AbortSignal.timeout(60000) });
+                            if (!resDownload.ok) throw new Error(`Tải video thất bại (HTTP ${resDownload.status})`);
+                            buf = Buffer.from(await resDownload.arrayBuffer());
+                            break;
+                        } catch (dlErr) {
+                            lastDlErr = dlErr;
+                            const isPermanent = /HTTP (400|401|403|404|410)\b/.test(dlErr?.message || "");
+                            if (attempt < 2 && !isPermanent) {
+                                await new Promise((r) => setTimeout(r, 2000));
+                            } else {
+                                throw dlErr;
+                            }
+                        }
+                    }
+                    if (!buf) throw lastDlErr || new Error("Tải video rỗng.");
                     if (buf.byteLength > maxBytes) throw new Error("Video vượt quá 25MB.");
                     fs.writeFileSync(tempPath, buf);
                     logBot("MEDIA", `Đã tải ${path.basename(tempPath)} (${(buf.byteLength / 1024 / 1024).toFixed(2)} MB)`, ANSI.cyan);
@@ -264,7 +341,10 @@ function createBot(options = {}) {
                         text: text || undefined,
                         replyToMessageID: replyToMessageID || undefined
                     });
-                    if (res?.messageID) this.trackBotMessage(threadID, res.messageID);
+                    if (res?.messageID) {
+                        this.trackBotMessage(threadID, res.messageID);
+                        if (sendOpts.isGroup && this.botID) recordInteraction(threadID, this.botID);
+                    }
                     if (res?.mediaID) {
                         this.mediaCache[mediaUrl] = String(res.mediaID);
                         saveMediaCache(this.mediaCache);
@@ -357,27 +437,73 @@ function createBot(options = {}) {
         },
 
         startPrewarm(config) {
-            if (this.prewarmTimer || config.mediaPrewarmEnabled === false) return;
+            if (this.prewarmTimer || this.prewarming || config.mediaPrewarmEnabled === false) return;
             if (typeof this.api?.sendAttachment !== "function") return;
-            const perCat = Math.max(1, Number(config.mediaPrewarmPerCategory) || 3);
-            const intervalMs = Math.max(15000, Number(config.mediaPrewarmIntervalMs) || 35000);
+            const rawPerCat = Number(config.mediaPrewarmPerCategory);
+            const perCat = Number.isFinite(rawPerCat) && rawPerCat > 0 ? rawPerCat : 0; // 0 = FULL toàn bộ
+            const batchSize = Math.max(1, Number(config.mediaPrewarmBatchSize) || 5);
+            const intervalMs = Math.max(10000, Number(config.mediaPrewarmIntervalMs) || 20000);
+            const batchDelayMs = Math.max(15000, Number(config.mediaPrewarmBatchDelayMs) || 60000);
             const queue = buildPrewarmQueue(this.mediaCache, perCat);
             if (!queue.length) {
-                logBot("PREWARM", `Đã đủ cache (${perCat} video/chủ đề)`, ANSI.green);
+                logBot("PREWARM", perCat > 0 ? `Đã đủ cache (${perCat} video/chủ đề)` : "Đã cache FULL toàn bộ video!", ANSI.green);
                 return;
             }
+
+            this.prewarmStopped = false;
             const total = queue.length;
+            const totalBatches = Math.ceil(total / batchSize);
             let done = 0;
+            let succeeded = 0;
+            let failed = 0;
+            let batchIndex = 0;
+            let inBatch = 0;
             const makeBar = (cur, max, w = 12) => {
                 const filled = Math.round((cur / Math.max(1, max)) * w);
                 return `${"█".repeat(filled)}${"░".repeat(Math.max(0, w - filled))}`;
             };
-            logBot("PREWARM", `Bắt đầu pre-warm nhẹ ${total} video (${perCat}/chủ đề • mỗi ${intervalMs / 1000}s / 1 video)`, ANSI.cyan);
+            const modeLabel = perCat > 0 ? `${perCat}/chủ đề` : "FULL";
+            logBot(
+                "PREWARM",
+                `Bắt đầu pre-warm ${modeLabel}: ${total} video (${totalBatches} khối × ${batchSize} video • cách ${intervalMs / 1000}s/video • nghỉ ${batchDelayMs / 1000}s giữa khối)`,
+                ANSI.cyan
+            );
+
+            const scheduleNext = (delayMs) => {
+                if (this.prewarmStopped || !queue.length) return;
+                this.prewarmTimer = setTimeout(() => {
+                    this.prewarmTimer = null;
+                    step().catch(() => {});
+                }, delayMs);
+                this.prewarmTimer.unref?.();
+            };
 
             const step = async () => {
-                if (this.prewarming || !queue.length) return;
-                const item = queue.shift();
-                if (!item || this.mediaCache[item.url]) return;
+                if (this.prewarmStopped || this.prewarming) return;
+                // Bỏ qua các URL đã được cache trong lúc chạy (ví dụ người dùng vừa gọi lệnh)
+                let item = null;
+                while (queue.length && !item) {
+                    const candidate = queue.shift();
+                    if (candidate && !this.mediaCache[candidate.url]) {
+                        item = candidate;
+                    } else if (candidate) {
+                        done++;
+                        succeeded++;
+                    }
+                }
+                if (!item) {
+                    if (!queue.length) {
+                        logBot("PREWARM", `[${makeBar(total, total)}] 100% — Hoàn tất pre-warm ${modeLabel}! (${succeeded} OK, ${failed} lỗi)`, ANSI.green);
+                    }
+                    return;
+                }
+
+                if (inBatch === 0) {
+                    batchIndex++;
+                    const remainInBatch = Math.min(batchSize, queue.length + 1);
+                    logBot("PREWARM", `── Khối ${batchIndex}/${totalBatches} (${remainInBatch} video) ──`, ANSI.magenta);
+                }
+
                 this.prewarming = true;
                 const idx = done + 1;
                 let tempPath = null;
@@ -387,9 +513,27 @@ function createBot(options = {}) {
                     tempPath = path.join(tempDir, `pw_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.mp4`);
                     logBot("PREWARM", `[${idx}/${total}] ⬇ Đang tải [${item.category}]…`, ANSI.cyan);
 
-                    const resDl = await fetch(item.url, { signal: AbortSignal.timeout(30000) });
-                    if (!resDl.ok) throw new Error(`HTTP ${resDl.status}`);
-                    const buf = Buffer.from(await resDl.arrayBuffer());
+                    let buf = null;
+                    let lastDlErr = null;
+                    for (let attempt = 1; attempt <= 2; attempt++) {
+                        try {
+                            const resDl = await fetch(item.url, { signal: AbortSignal.timeout(45000) });
+                            if (!resDl.ok) throw new Error(`HTTP ${resDl.status}`);
+                            buf = Buffer.from(await resDl.arrayBuffer());
+                            break;
+                        } catch (dlErr) {
+                            lastDlErr = dlErr;
+                            const detail = dlErr?.cause?.code || dlErr?.cause?.message || dlErr?.message || "unknown";
+                            const isPermanentHttp = /^HTTP (400|401|403|404|410)\b/.test(dlErr?.message || "");
+                            if (attempt < 2 && !isPermanentHttp) {
+                                logBot("PREWARM", `[${idx}/${total}] ↻ Lỗi tải (${detail}), thử lại…`, ANSI.yellow);
+                                await new Promise((r) => setTimeout(r, 3000));
+                            } else {
+                                throw new Error(detail === dlErr?.message ? detail : `${dlErr.message} (${detail})`);
+                            }
+                        }
+                    }
+                    if (!buf) throw lastDlErr || new Error("Tải rỗng");
                     if (buf.byteLength > 25 * 1024 * 1024) throw new Error(">25MB");
                     fs.writeFileSync(tempPath, buf);
                     const mb = (buf.byteLength / 1024 / 1024).toFixed(2);
@@ -400,28 +544,37 @@ function createBot(options = {}) {
                         this.mediaCache[item.url] = String(res.mediaID);
                         saveMediaCache(this.mediaCache);
                         done++;
+                        succeeded++;
                         const pct = Math.round((done / total) * 100);
                         logBot("PREWARM", `[${makeBar(done, total)}] ${pct}% (${done}/${total}) ✔ Đã cache [${item.category}] ${res.mediaID}`, ANSI.green);
+                    } else {
+                        done++;
+                        failed++;
+                        logBot("PREWARM WARN", `[${idx}/${total}] [${item.category}] Không nhận được mediaID`, ANSI.yellow);
                     }
                 } catch (err) {
                     done++;
+                    failed++;
                     logBot("PREWARM WARN", `[${idx}/${total}] [${item.category}] ${err.message}`, ANSI.yellow);
                 } finally {
                     this.prewarming = false;
+                    inBatch++;
                     if (tempPath && fs.existsSync(tempPath)) {
                         try { fs.unlinkSync(tempPath); } catch {}
                     }
-                    if (!queue.length && this.prewarmTimer) {
-                        clearInterval(this.prewarmTimer);
-                        this.prewarmTimer = null;
-                        logBot("PREWARM", `[${makeBar(total, total)}] 100% — Hoàn tất pre-warm nhẹ!`, ANSI.green);
+                    if (!queue.length) {
+                        logBot("PREWARM", `[${makeBar(total, total)}] 100% — Hoàn tất pre-warm ${modeLabel}! (${succeeded} OK, ${failed} lỗi)`, ANSI.green);
+                    } else if (inBatch >= batchSize) {
+                        inBatch = 0;
+                        logBot("PREWARM", `⏸ Xong khối ${batchIndex}/${totalBatches} — nghỉ ${batchDelayMs / 1000}s trước khối tiếp theo…`, ANSI.gray);
+                        scheduleNext(batchDelayMs);
+                    } else {
+                        scheduleNext(intervalMs);
                     }
                 }
             };
 
-            this.prewarmTimer = setInterval(() => { step().catch(() => {}); }, intervalMs);
-            this.prewarmTimer.unref?.();
-            setTimeout(() => { step().catch(() => {}); }, 8000).unref?.();
+            scheduleNext(8000);
         },
 
         attachListener(listener, watcherOptions = {}) {
@@ -453,10 +606,13 @@ function createBot(options = {}) {
                 this.groupWatcher.stop();
                 this.groupWatcher = null;
             }
+            this.prewarmStopped = true;
             if (this.prewarmTimer) {
-                clearInterval(this.prewarmTimer);
+                clearTimeout(this.prewarmTimer);
                 this.prewarmTimer = null;
             }
+            flushChecktt();
+            flushEconomy();
         },
 
         async handleEvent(event) {
@@ -470,15 +626,16 @@ function createBot(options = {}) {
 
             if (!this.api) return;
 
-            // 1. Sự kiện thả cảm xúc dislike (👎/❌/🗑️) -> gỡ tin nhắn của Bot
+            // 1. Sự kiện thả cảm xúc dislike (😡/😠/😢/👎/❌/🗑️) -> gỡ tin nhắn của Bot
             if (event.type === "message_reaction" || event.type === "reaction") {
                 const config = getConfig();
                 if (config.reactDislikeToUnsend !== false) {
                     const reaction = String(event.reaction || event.emoji || "").trim();
                     const senderID = String(event.userID || event.senderID || "");
-                    if (reaction && DISLIKE_EMOJIS.has(reaction) && senderID !== String(this.botID)) {
-                        const targetMsgID = event.messageID;
-                        if (targetMsgID && this.hasBotMessage(event.threadID, targetMsgID)) {
+                    if (reaction && this.isDislikeEmoji(reaction) && senderID !== String(this.botID)) {
+                        const targetMsgID = event.messageID ? String(event.messageID) : null;
+                        if (!targetMsgID) return;
+                        if (this.hasBotMessage(event.threadID, targetMsgID)) {
                             try {
                                 await this.api.unsendMessage(targetMsgID, {
                                     threadID: event.threadID,
@@ -487,7 +644,21 @@ function createBot(options = {}) {
                                 });
                                 this.forgetBotMessage(event.threadID, targetMsgID);
                                 logBot("GỠ TIN (REACTION)", `Đã thu hồi tin nhắn ${targetMsgID} theo cảm xúc ${reaction}`, ANSI.yellow);
-                            } catch {}
+                            } catch (err) {
+                                logBot("GỠ TIN LỖI", `Không thể thu hồi ${targetMsgID}: ${err.message}`, ANSI.red);
+                            }
+                        } else if (event.senderID && String(event.senderID) === String(this.botID)) {
+                            // Trường hợp tin nhắn bot gửi trước khi !rs nên không còn trong RAM sentMessages
+                            try {
+                                await this.api.unsendMessage(targetMsgID, {
+                                    threadID: event.threadID,
+                                    isGroup: Boolean(event.isGroup),
+                                    isE2EE: Boolean(event.isE2EE)
+                                });
+                                logBot("GỠ TIN (REACTION)", `Đã thu hồi tin nhắn ${targetMsgID} theo cảm xúc ${reaction}`, ANSI.yellow);
+                            } catch (err) {
+                                logBot("GỠ TIN LỖI", `Không thể thu hồi ${targetMsgID}: ${err.message}`, ANSI.red);
+                            }
                         }
                     }
                 }
@@ -504,7 +675,34 @@ function createBot(options = {}) {
                     if (this.hasSeenMessage(event.messageID)) return;
                     this.markMessageSeen(event.messageID);
                 }
+                const anti = getAntiConfig(event.threadID);
+                if (anti.antijoin && event.isGroup) {
+                    const added = event.logMessageData?.addedParticipants || [];
+                    for (const p of added) {
+                        const uid = String(p?.userFbId || p?.id || "");
+                        if (!uid || uid === String(this.botID) || isDeveloper(uid) || isAdmin(uid)) continue;
+                        try {
+                            await this.api.removeUserFromGroup(uid, String(event.threadID));
+                            logBot("ANTIJOIN", `Đã tự kick ${uid} khỏi ${event.threadID}`, ANSI.yellow);
+                        } catch {}
+                    }
+                    return;
+                }
                 await handleMemberJoin(this, event);
+                return;
+            }
+
+            // 2b. Sự kiện thành viên rời nhóm (antiout tự kéo lại nếu tự ý rời)
+            if (event.type === "event" && event.logMessageType === "log:unsubscribe" && event.isGroup) {
+                const anti = getAntiConfig(event.threadID);
+                const leftID = String(event.logMessageData?.leftParticipantFbId || "");
+                const actorID = String(event.author || event.senderID || "");
+                if (anti.antiout && leftID && leftID !== String(this.botID) && (!actorID || actorID === leftID)) {
+                    try {
+                        await this.api.addUserToGroup(leftID, String(event.threadID));
+                        logBot("ANTIOUT", `Đã tự kéo lại ${leftID} vào ${event.threadID}`, ANSI.yellow);
+                    } catch {}
+                }
                 return;
             }
 
@@ -512,6 +710,14 @@ function createBot(options = {}) {
             if (event.type !== "message" && event.type !== "message_reply") return;
             if (!event.threadID || !event.senderID) return;
             if (this.botID && String(event.senderID) === String(this.botID)) return;
+
+            // Bỏ qua tin nhắn cũ trước lúc bot khởi động (tránh gửi dồn dập khi vừa !rs)
+            if (event.timestamp != null) {
+                const evTs = Number(event.timestamp);
+                if (Number.isFinite(evTs) && evTs > 0 && evTs < this.startedAt - 3000) {
+                    return;
+                }
+            }
 
             // Chống xử lý trùng nếu cả Lightspeed và Group Watcher cùng nhận 1 tin nhắn
             if (event.messageID) {
@@ -524,6 +730,11 @@ function createBot(options = {}) {
 
             const threadID = String(event.threadID);
             this.activeThreads.add(threadID);
+
+            // Ghi nhận tương tác theo tuần cho lệnh !checktt (chỉ nhóm, đã dedup & loại trừ bot)
+            if (event.isGroup) {
+                recordInteraction(threadID, event.senderID);
+            }
 
             const body = typeof event.body === "string" ? event.body : "";
             const trimmed = body.trim();
@@ -561,6 +772,8 @@ function createBot(options = {}) {
 
             // Tự động thả icon troll nếu người gửi nằm trong danh sách troll của nhóm
             handleTrollReaction(this.api, event, this.botID).catch(() => {});
+            // Xử lý chế độ AFK (tự gỡ khi nhắn lại, tự nhắc khi bị tag/reply)
+            handleAFKEvent(ctx).catch(() => {});
 
             if (!trimmed) return;
 
@@ -574,6 +787,19 @@ function createBot(options = {}) {
                     } catch (err) {
                         logBot(`LỖI REPLY ${replyCmd.name}`, err.message, ANSI.red);
                         return reply(`❌ Lỗi: ${err.message}`);
+                    }
+                }
+            }
+
+            // 0b. Xử lý người dùng reply tin nhắn thông báo (!noti) -> chuyển tiếp về DM Developer
+            const notiRecord = this.findNotiMessage(event);
+            if (notiRecord && !isDeveloper(event.senderID)) {
+                const notiCmd = this.commands.get("noti");
+                if (notiCmd && typeof notiCmd.handleReply === "function") {
+                    try {
+                        return await notiCmd.handleReply({ ...ctx, cmdName: "noti", args: [] }, notiRecord);
+                    } catch (err) {
+                        logBot("LỖI PHẢN HỒI NOTI", err.message, ANSI.red);
                     }
                 }
             }
@@ -638,7 +864,12 @@ function createBot(options = {}) {
             if (requiredLevel > 0) {
                 const allowed = await checkPermission(this.api, threadID, senderID, requiredLevel);
                 if (!allowed) {
-                    return reply(`⛔ Bạn không đủ quyền để dùng lệnh này!\n(Yêu cầu: ${ROLE_NAMES[requiredLevel] || requiredLevel})`);
+                    const deniedLines = [
+                        `⛔ Có cái nịt quyền mà đòi xài lệnh này 🤡\n(Yêu cầu: ${ROLE_NAMES[requiredLevel] || requiredLevel})`,
+                        `⛔ M tuổi gì mà đòi bấm lệnh của ${ROLE_NAMES[requiredLevel] || requiredLevel}?!`,
+                        `⛔ Ngồi yên xem thôi cưng, lệnh này dành cho ${ROLE_NAMES[requiredLevel] || requiredLevel} 😎`
+                    ];
+                    return reply(deniedLines[Math.floor(Math.random() * deniedLines.length)]);
                 }
             }
 

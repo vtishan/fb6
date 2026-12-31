@@ -83,6 +83,7 @@ async function sendAudioItem(ctx, item) {
 
 module.exports = {
     name: "sing",
+    sendAudioItem,
     description: "Tìm 10 bài hát trên YouTube, reply số 1-10 để tải và gửi âm thanh",
     category: "Nhạc",
     aliases: ["play", "nhac", "music", "baihat", "audio"],

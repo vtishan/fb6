@@ -23,14 +23,14 @@ module.exports = {
             const gender = genderMap[user.gender] || (user.gender ? String(user.gender) : "Không rõ");
 
             return reply(
-                `👤 THÔNG TIN NGƯỜI DÙNG\n` +
+                `🕵️ HỒ SƠ MẬT ĐƯỢC KHAI QUẬT\n` +
                 `━━━━━━━━━━━━━━\n` +
-                `• Tên: ${user.name || "Không rõ"}\n` +
+                `• Danh tánh: ${user.name || "Người vô danh"}\n` +
                 `• UID: ${targetID}\n` +
-                `• Username: ${user.username || "Không có"}\n` +
+                `• Biệt danh: ${user.username || "Chưa đặt (chắc lười)"}\n` +
                 `• Giới tính: ${gender}\n` +
-                `• Bạn bè: ${user.isFriend === true ? "Có" : user.isFriend === false ? "Không" : "Không rõ"}\n` +
-                `• Trang cá nhân: ${user.profileUrl || `https://facebook.com/${targetID}`}`
+                `• Quan hệ vs Bot: ${user.isFriend === true ? "Anh em chí cốt" : user.isFriend === false ? "Người dưng ngược lối" : "Mập mờ"}\n` +
+                `• Link soi: ${user.profileUrl || `https://facebook.com/${targetID}`}`
             );
         } catch (err) {
             return reply(`❌ Lỗi khi lấy thông tin người dùng: ${err.message}`);

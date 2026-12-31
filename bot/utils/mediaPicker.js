@@ -44,9 +44,10 @@ function pickMediaVideo(list, mediaCache = {}, preferCachedRatio = 1.0) {
  * anime #1 → ff #1 → gai #1 → sad #1 → trai #1 → anime #2 → ...
  * giúp mọi chủ đề đều có sẵn video cache sớm nhất có thể.
  */
-function buildPrewarmQueue(mediaCache = {}, perCategory = 3) {
+function buildPrewarmQueue(mediaCache = {}, perCategory = 0) {
     const buckets = [];
-    if (!fs.existsSync(MEDIA_DIR) || perCategory <= 0) return [];
+    if (!fs.existsSync(MEDIA_DIR)) return [];
+    const cap = Number.isFinite(Number(perCategory)) && Number(perCategory) > 0 ? Number(perCategory) : 0;
     const files = fs.readdirSync(MEDIA_DIR).filter((f) => f.endsWith(".json")).sort();
     for (const file of files) {
         try {
@@ -54,11 +55,12 @@ function buildPrewarmQueue(mediaCache = {}, perCategory = 3) {
             if (!Array.isArray(list) || !list.length) continue;
             const category = path.basename(file, ".json");
             const already = list.filter((url) => Boolean(mediaCache?.[url])).length;
-            const need = Math.max(0, perCategory - already);
-            if (need === 0) continue;
-            const uncached = list.filter((url) => !mediaCache?.[url]).slice(0, need);
-            if (uncached.length) {
-                buckets.push(uncached.map((url) => ({ category, url })));
+            const uncached = list.filter((url) => !mediaCache?.[url]);
+            const slice = cap > 0
+                ? uncached.slice(0, Math.max(0, cap - already))
+                : uncached;
+            if (slice.length) {
+                buckets.push(slice.map((url) => ({ category, url })));
             }
         } catch {}
     }

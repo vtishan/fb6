@@ -20,14 +20,14 @@ module.exports = {
         const currentTime = formatDateTime(new Date());
 
         return reply(
-            `⚙️ TRẠNG THÁI HỆ THỐNG BOT\n` +
+            `⚙️ SỨC KHỎE CỦA BOTGAY\n` +
             `━━━━━━━━━━━━━━\n` +
-            `⏱️ Hoạt động: ${uptimeStr}\n` +
-            `💾 RAM: Heap ${heapUsedMB} MB | RSS ${rssMB} MB\n` +
-            `🖥️ Máy chủ: ${freeMemGB}/${totalMemGB} GB trống\n` +
-            `💻 Nền tảng: ${os.type()} (${os.arch()}) | Node ${process.version}\n` +
-            `📦 Tổng lệnh: ${bot.commands.size} | Nhóm đã thấy: ${bot.activeThreads.size}\n` +
-            `🕒 Giờ VN: ${currentTime}`
+            `⏱️ Chưa sập được: ${uptimeStr}\n` +
+            `💾 Não (RAM): ${heapUsedMB} MB | Tổng: ${rssMB} MB\n` +
+            `🖥️ Ổ chứa muối: ${freeMemGB}/${totalMemGB} GB trống\n` +
+            `💻 Hệ điều hành: ${os.type()} (${os.arch()}) | Node ${process.version}\n` +
+            `📦 Kho chiêu trò: ${bot.commands.size} lệnh | Đang hóng: ${bot.activeThreads.size} box\n` +
+            `🕒 Giờ Đông Lào: ${currentTime}`
         );
     }
 };

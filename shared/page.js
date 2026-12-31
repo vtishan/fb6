@@ -32,7 +32,8 @@ async function taiTrangMessenger(cookie, { fetch: tai = globalThis.fetch, signal
       const next = phanHoi.headers.get("location");
       if (next) {
         const resolved = new URL(next, url);
-        if (resolved.origin === "https://www.facebook.com" && resolved.pathname.startsWith("/messages/")) {
+        const allowedOrigin = resolved.origin === "https://www.facebook.com" || resolved.origin === "https://web.facebook.com";
+        if (allowedOrigin && resolved.pathname.startsWith("/messages/")) {
           url = resolved.toString();
           continue;
         }

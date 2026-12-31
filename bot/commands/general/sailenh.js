@@ -42,7 +42,7 @@ async function handlePrefixOnly(ctx, category = DEFAULT_CATEGORY) {
     const uptimeStr = formatShortUptime(process.uptime());
     const videoData = getRandomVideo(category, ctx.bot?.mediaCache);
 
-    const text = `⏱️ Uptime: ${uptimeStr}\n⚜️ Cậu chưa nhập lệnh! Gõ ${currentPrefix}help để xem danh sách lệnh.`;
+    const text = `⏱️ Sống sót: ${uptimeStr}\n🤡 Gõ mỗi "${currentPrefix}" làm màu à? Nhập ${currentPrefix}help mà xem lệnh đi cưng!`;
     if (videoData?.url && typeof ctx.replyMedia === "function") {
         return await ctx.replyMedia(videoData.url, text);
     }
@@ -52,8 +52,8 @@ async function handlePrefixOnly(ctx, category = DEFAULT_CATEGORY) {
 async function handleWrongCommand(ctx, { cmdName, prefix, isDoublePrefix }) {
     const currentPrefix = prefix || getPrefix(ctx.event.threadID);
     const text = isDoublePrefix
-        ? `⚠️ Bạn đã nhập 2 lần prefix! (VD: ${currentPrefix}help)`
-        : `❌ Lệnh ${currentPrefix}${cmdName} không tồn tại! Gõ ${currentPrefix}help để xem lệnh.`;
+        ? `🤡 Run tay gõ 2 lần prefix à ba?! (VD: ${currentPrefix}help)`
+        : `❌ Có cái lệnh ${currentPrefix}${cmdName} hồi nào đâu?! Gõ ${currentPrefix}help coi lại đi bạn ơi!`;
     await ctx.reply(text);
 }
 

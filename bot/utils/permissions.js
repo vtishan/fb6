@@ -76,7 +76,7 @@ const ROLE_NAMES = [
     "Quản trị viên nhóm (QTV)",
     "Người hỗ trợ (NDH)",
     "ADMIN BOT",
-    "DEVELOPER"
+    "👑 VUA (DEVELOPER)"
 ];
 
 module.exports = {

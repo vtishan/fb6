@@ -1,13 +1,30 @@
-const { addBan, removeBan, listBans } = require("../../utils/settings");
+const { addBan, removeBan, listBans, isAdmin } = require("../../utils/settings");
+const { checkPermission, isDeveloper } = require("../../utils/permissions");
 const { extractTargetUserID } = require("../../utils/format");
+
+function getAdminSet(info) {
+    const set = new Set();
+    if (Array.isArray(info?.adminIDs)) {
+        for (const a of info.adminIDs) {
+            const id = typeof a === "object" ? (a?.id ?? a?.userID) : a;
+            if (id != null) set.add(String(id));
+        }
+    }
+    return set;
+}
 
 module.exports = {
     name: "ban",
     description: "Cấm thành viên khỏi nhóm (mời ra + tự động đá nếu vào lại)",
     category: "Quản trị",
     aliases: ["cam", "unban"],
+    usage: [
+        "{prefix}ban @user|UID [lý do] — Cấm & đá thành viên khỏi nhóm",
+        "{prefix}ban list — Xem danh sách thành viên đang bị cấm",
+        "{prefix}ban off <UID> (hoặc {prefix}unban <UID>) — Gỡ cấm"
+    ],
     cooldown: 5,
-    permissions: 1, // QTV nhóm
+    permissions: 1, // QTV nhóm / NDH / Admin Bot / Developer
 
     async execute(ctx) {
         const { api, event, args, reply, getUserName, botID, cmdName, prefix } = ctx;
@@ -15,11 +32,29 @@ module.exports = {
             return reply("❌ Lệnh này chỉ dùng trong nhóm chat!");
         }
 
+        const threadID = String(event.threadID);
+        const senderID = String(event.senderID);
+        const isDev = isDeveloper(senderID);
+
+        let threadInfo = null;
+        try {
+            threadInfo = await api.getThreadInfo(threadID, { forceRefresh: true });
+        } catch {
+            threadInfo = await api.getThreadInfo(threadID).catch(() => null);
+        }
+
+        if (!isDev) {
+            const allowed = await checkPermission(api, threadID, senderID, 1, threadInfo);
+            if (!allowed) {
+                return reply("⛔ Có cái nịt quyền mà đòi ban! Ngồi yên xem kịch đi cưng 🤡");
+            }
+        }
+
         const sub = args[0]?.toLowerCase();
 
         // Xem danh sách ban
         if (sub === "list") {
-            const bans = listBans(event.threadID);
+            const bans = listBans(threadID);
             const ids = Object.keys(bans);
             if (!ids.length) return reply("🍃 Nhóm này hiện chưa cấm thành viên nào!");
             const lines = [];
@@ -35,7 +70,7 @@ module.exports = {
             const targetArgs = cmdName === "unban" ? args : args.slice(1);
             const targetID = extractTargetUserID(event, targetArgs);
             if (!targetID) return reply(`⚠️ Vui lòng reply hoặc nhập UID cần gỡ cấm! Ví dụ: ${prefix}ban off <uid>`);
-            const ok = removeBan(event.threadID, targetID);
+            const ok = removeBan(threadID, targetID);
             if (!ok) return reply(`⚠️ UID ${targetID} không có trong danh sách cấm của nhóm!`);
             const name = await getUserName(targetID);
             return reply(`✅ Đã gỡ cấm cho ${name} (${targetID})!`);
@@ -46,30 +81,44 @@ module.exports = {
         if (!targetID) {
             return reply(`⚠️ Vui lòng reply tin nhắn, tag @người dùng hoặc nhập UID cần ban!\nVí dụ: ${prefix}ban @User Vi phạm nội quy`);
         }
-        if (String(targetID) === String(botID)) {
-            return reply("😤 Bot không thể tự cấm chính mình đâu!");
+        const targetStr = String(targetID);
+        const adminSet = getAdminSet(threadInfo);
+        if (targetStr === String(botID)) {
+            return reply("😤 Ban tao là mất cây hài xịn nhất box đó, mơ đi!");
+        }
+        if (targetStr === senderID) {
+            return reply("🤡 Tự phong ấn chính mình à? Thôi để tao cười phát đã!");
+        }
+        if (isDeveloper(targetStr)) {
+            return reply("👑 Láo nháo! Đòi phong ấn VUA à?! Quỳ xuống mau!");
+        }
+        if (!isDev && isAdmin(targetStr)) {
+            return reply("🛡️ Ông này phe trên rồi, cấm không nổi đâu!");
+        }
+        if (!isDev && adminSet.has(targetStr)) {
+            return reply("🛡️ QTV nhóm đấy, dám ban ổng là tao bay màu trước!");
         }
 
         // Lấy lý do (bỏ phần UID nếu có ở đầu)
-        const reasonParts = args.filter((a) => !a.includes(targetID) && !a.startsWith("@"));
-        const reason = reasonParts.join(" ").trim() || "Không có lý do";
+        const reasonParts = args.filter((a) => !a.includes(targetStr) && !a.startsWith("@"));
+        const reason = reasonParts.join(" ").trim() || "Tại VUA/QTV ngứa mắt 🤡";
 
-        addBan(event.threadID, targetID, reason, event.senderID);
-        const targetName = await getUserName(targetID);
+        addBan(threadID, targetStr, reason, senderID);
+        const targetName = await getUserName(targetStr);
 
         try {
-            await api.removeUserFromGroup(targetID, event.threadID);
+            await api.removeUserFromGroup(targetStr, threadID);
             return reply(
-                `🔨 ĐÃ CẤM THÀNH VIÊN\n` +
+                `🔨 ĐÃ PHONG ẤN VÀO LÃNH CUNG\n` +
                 `━━━━━━━━━━━━━━\n` +
-                `• Thành viên: ${targetName} (${targetID})\n` +
-                `• Lý do: ${reason}\n` +
-                `• Đã mời khỏi nhóm và lưu vào danh sách tự động chặn khi vào lại.`
+                `• Nạn nhân: ${targetName} (${targetStr})\n` +
+                `• Tội danh: ${reason}\n` +
+                `• Vào lại tao lại sút tiếp, đừng thử thách sự kiên nhẫn 😎`
             );
         } catch (err) {
             return reply(
-                `⚠️ Đã lưu ${targetName} (${targetID}) vào danh sách cấm (Lý do: ${reason}),\n` +
-                `nhưng chưa thể mời khỏi nhóm ngay: ${err.message}`
+                `⚠️ Đã ghi tên ${targetName} (${targetStr}) vào sổ đen (Tội: ${reason}),\n` +
+                `nhưng chưa sút được ngay: ${err.message}`
             );
         }
     }

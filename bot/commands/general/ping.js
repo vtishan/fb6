@@ -14,10 +14,10 @@ module.exports = {
 
         const start = Date.now();
         await reply(
-            `🏓 PONG!\n` +
+            `🏓 PONG! CHƯA CHẾT ĐÂU 😎\n` +
             `━━━━━━━━━━━━━━\n` +
-            `⚡ Độ trễ nhận tin: ${diff != null ? `${diff}ms` : "Đang online"}\n` +
-            `🔄 Trạng thái: Hoạt động ổn định`
+            `⚡ Độ trễ: ${diff != null ? `${diff}ms` : "Nhanh như cách nyc trở mặt"}\n` +
+            `🔄 Trạng thái: Vẫn đang thở đều nha cưng`
         );
         const sendTime = Date.now() - start;
         console.log(`[BOT PING] Phản hồi trong ${sendTime}ms`);

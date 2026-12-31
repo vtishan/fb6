@@ -12,7 +12,7 @@ function docTep(tep) {
   return taoTep(loaiTep[tep.__typename] ?? "file", {
     ID: tep.legacy_attachment_id ?? tep.message_file_fbid ?? tep.id ?? null,
     filename: tep.filename, previewUrl: xem?.uri, previewWidth: xem?.width, previewHeight: xem?.height,
-    url: tep.playable_url ?? tep.url ?? tep.animated_image?.uri ?? tep.large_preview?.uri ?? xem?.uri,
+    url: tep.playable_url_quality_hd ?? tep.playable_url ?? tep.url ?? tep.animated_image?.uri ?? tep.large_preview?.uri ?? xem?.uri,
     width: tep.original_dimensions?.x ?? xem?.width, height: tep.original_dimensions?.y ?? xem?.height,
   });
 }

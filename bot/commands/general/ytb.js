@@ -79,6 +79,7 @@ async function sendVideoItem(ctx, item) {
 
 module.exports = {
     name: "ytb",
+    sendVideoItem,
     description: "Tìm 10 video YouTube, reply số 1-10 để tải và gửi video MP4",
     category: "Phương tiện",
     aliases: ["video", "yt", "youtube"],

@@ -21,6 +21,6 @@ module.exports = {
         }
 
         setPrefix(event.threadID, newPrefix);
-        return reply(`✅ Đã đổi tiền tố của cuộc trò chuyện thành: ${newPrefix}\n👉 Ví dụ: ${newPrefix}ping, ${newPrefix}help`);
+        return reply(`✅ Chốt kèo đổi prefix thành "${newPrefix}" rồi nha!\n👉 Quên thì tự chịu: ${newPrefix}ping, ${newPrefix}help`);
     }
 };

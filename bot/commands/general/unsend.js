@@ -24,21 +24,21 @@ module.exports = {
                 bot.forgetBotMessage(threadID, replyMsgID);
                 return;
             } catch (err) {
-                return reply(`❌ Không thể thu hồi tin nhắn: ${err.message}`);
+                return reply(`❌ Ối, không xóa được dấu vết: ${err.message}`);
             }
         }
 
         // Trường hợp 2: Gỡ tin nhắn bot gửi gần nhất trong thread
         const recent = bot.getRecentBotMessages(threadID, 1);
         if (!recent.length) {
-            return reply("❌ Không tìm thấy tin nhắn gần đây của bot để gỡ! (Hãy reply trực tiếp tin nhắn bot muốn gỡ)");
+            return reply("🤡 Đào đâu ra tin mà gỡ? Reply thẳng mặt tin cần thu hồi đi!");
         }
 
         try {
             await api.unsendMessage(recent[0], opts);
             bot.forgetBotMessage(threadID, recent[0]);
         } catch (err) {
-            return reply(`❌ Không thể thu hồi tin nhắn: ${err.message}`);
+            return reply(`❌ Ối, không xóa được dấu vết: ${err.message}`);
         }
     }
 };

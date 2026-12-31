@@ -7,6 +7,7 @@ const { setTimeout: sleep } = require("node:timers/promises");
 // Supervisor tự khởi động lại trong cùng cửa sổ terminal khi !rs (exit code 42)
 const RESTART_EXIT_CODE = 42;
 if (process.env.ANNIE_WORKER !== "1") {
+  let recentRestarts = [];
   const startWorker = () => {
     const child = spawn(process.argv[0], process.argv.slice(1), {
       stdio: "inherit",
@@ -14,6 +15,13 @@ if (process.env.ANNIE_WORKER !== "1") {
     });
     child.on("exit", (code) => {
       if (code === RESTART_EXIT_CODE) {
+        const now = Date.now();
+        recentRestarts = recentRestarts.filter((t) => now - t < 30000);
+        recentRestarts.push(now);
+        if (recentRestarts.length > 3) {
+          console.error("\n[SUPERVISOR] Phát hiện restart liên tục (>3 lần/30s) — đã tự dừng để tránh vòng lặp!");
+          process.exit(1);
+        }
         setTimeout(startWorker, 600);
       } else {
         process.exit(code ?? 0);

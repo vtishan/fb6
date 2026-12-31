@@ -168,6 +168,11 @@ async function downloadWithYtDlp(urlOrId, mode = "audio") {
     const args = [
         "--no-playlist",
         "--no-warnings",
+        "--force-ipv4",
+        "--concurrent-fragments", "2",
+        "--socket-timeout", "30",
+        "--retries", "3",
+        "--fragment-retries", "3",
         ...(ffmpegPath ? ["--ffmpeg-location", ffmpegPath] : []),
         ...(mode === "audio" && ffmpegPath ? ["-x", "--audio-format", "m4a"] : []),
         ...(mode === "video" && ffmpegPath ? ["--merge-output-format", "mp4"] : []),
@@ -179,7 +184,7 @@ async function downloadWithYtDlp(urlOrId, mode = "audio") {
     ];
 
     try {
-        await runYtDlp(args, 120000);
+        await runYtDlp(args, 95000);
         const filePath = findDownloadedFile(tempDir, prefix);
         if (!filePath) {
             throw new Error("Không tải được tệp (có thể video vượt quá 25MB hoặc bị giới hạn).");

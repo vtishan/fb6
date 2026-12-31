@@ -8,9 +8,14 @@ node_modules/
 bot/temp/
 bot/bin/
 bot/data/media_cache.json
+bot/data/noti_messages.json
+bot/data/checktt.json
+bot/data/last_restart.json
+bot/data/economy.json
 
-# Legacy Discord bot backup folder
+# Legacy Discord & Mirai bot backup folders
 botdiscord-main/
+bot/modules/
 
 # Environment, cookies & logs
 .env

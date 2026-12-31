@@ -50,8 +50,10 @@ function getConfig() {
         groupWatcherEnabled: true,
         groupWatcherIntervalMs: 3000,
         mediaPrewarmEnabled: true,
-        mediaPrewarmPerCategory: 10,
-        mediaPrewarmIntervalMs: 45000
+        mediaPrewarmPerCategory: 0,
+        mediaPrewarmBatchSize: 5,
+        mediaPrewarmBatchDelayMs: 60000,
+        mediaPrewarmIntervalMs: 20000
     };
     const cfg = readJsonSafe(configPath, fallback);
     return { ...fallback, ...cfg };

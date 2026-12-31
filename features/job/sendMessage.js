@@ -120,8 +120,26 @@ module.exports = (context) => function sendMessage(
       throw new TypeError("threadID Lightspeed phải là số nguyên dương 64 bit.");
     }
     if (!text?.length || (typeof message === "object" &&
-        Object.keys(message).some((ten) => ten !== "body" && ten !== "text"))) {
-      throw new TypeError("Gửi qua phiên Lightspeed hỗ trợ tin nhắn văn bản (body hoặc text).");
+        Object.keys(message).some((ten) => ten !== "body" && ten !== "text" && ten !== "mentions"))) {
+      throw new TypeError("Gửi qua phiên Lightspeed hỗ trợ tin nhắn văn bản (body, text, mentions).");
+    }
+    const mentionIds = [];
+    const mentionOffsets = [];
+    const mentionLengths = [];
+    const mentionTypes = [];
+    if (message && typeof message === "object" && Array.isArray(message.mentions)) {
+      for (const mention of message.mentions) {
+        const id = mention?.id ?? mention?.userID ?? mention?.uid;
+        const tag = typeof mention?.tag === "string" ? mention.tag : "";
+        const offsetInput = Number(mention?.offset ?? mention?.fromIndex ?? mention?.index);
+        const offset = Number.isSafeInteger(offsetInput) ? offsetInput : text.indexOf(tag);
+        if (id == null || !/^[1-9]\d*$/.test(String(id)) || !tag || offset < 0) continue;
+        if (text.slice(offset, offset + tag.length) !== tag) continue;
+        mentionIds.push(String(id));
+        mentionOffsets.push(String(offset));
+        mentionLengths.push(String(tag.length));
+        mentionTypes.push("p");
+      }
     }
     const syncGroup = docSyncGroup(options, phien, threadID);
     // LSTaskSerializerSendMessageV2 và LSCreateOfflineThreadingID trong d_code.
@@ -137,6 +155,14 @@ module.exports = (context) => function sendMessage(
         sync_group: syncGroup,
         mark_thread_read: false,
         text,
+        ...(mentionIds.length && {
+          mention_data: {
+            mention_ids: mentionIds.join(","),
+            mention_offsets: mentionOffsets.join(","),
+            mention_lengths: mentionLengths.join(","),
+            mention_types: mentionTypes.join(","),
+          },
+        }),
         ...(replyID && { reply_metadata: { reply_source_id: replyID, reply_source_type: 1, reply_type: 0 } }),
       }),
     };

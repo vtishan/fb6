@@ -1,4 +1,5 @@
 const { getSettings, saveSettings, getAdmins, getNDH, isAdmin } = require("../../utils/settings");
+const { isDeveloper } = require("../../utils/permissions");
 const { extractTargetUserID } = require("../../utils/format");
 
 module.exports = {
@@ -44,9 +45,9 @@ module.exports = {
             );
         }
 
-        // Thay đổi quyền chỉ dành cho Admin Bot (Level 3)
-        if (!isAdmin(authorID)) {
-            return reply("⛔ Bạn cần là ADMIN BOT để thực hiện thao tác này!");
+        // Thay đổi quyền chỉ dành cho Admin Bot (Level 3) hoặc Developer (Level 4)
+        if (!isAdmin(authorID) && !isDeveloper(authorID)) {
+            return reply("⛔ Bạn cần là ADMIN BOT hoặc DEVELOPER để thực hiện thao tác này!");
         }
 
         if (sub === "only") {

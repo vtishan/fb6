@@ -12,7 +12,7 @@ module.exports = {
         const sentList = bot.getRecentBotMessages(event.threadID, count);
 
         if (!sentList.length) {
-            return reply("❌ Không có tin nhắn gần đây nào của Bot trong bộ nhớ để thu hồi!");
+            return reply("🤡 Có tin nhắn nào của tao đâu mà đòi dọn? Sạch bong như ví cuối tháng rồi!");
         }
 
         let removed = 0;
@@ -28,7 +28,7 @@ module.exports = {
             } catch {}
         }
 
-        const note = await reply(`🧹 Đã thu hồi ${removed} tin nhắn gần đây của Bot!`);
+        const note = await reply(`🧹 Đã phi tang ${removed} tin nhắn của Bot thành công! Không ai thấy gì hết nha 😎`);
         if (note?.messageID) {
             setTimeout(() => {
                 api.unsendMessage(note.messageID, {

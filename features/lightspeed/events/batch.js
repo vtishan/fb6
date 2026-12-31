@@ -36,7 +36,7 @@ function docLenhSuKien(batch, realtime, giaiDoan) {
     if (!realtime) continue;
     const lenhGhim = ten === "setPinnedMessage" || ten === "setOrUnsetPinnedMessage";
     if (lenhGhim && batch.pins && !batch.pins.has(thuTuc)) continue;
-    if (lenhSuKien.has(ten) || ten === lenhChuyenTiepQuanTri) suKien.push(thuTuc);
+    if (lenhSuKien.has(ten) || ten === lenhChuyenTiepQuanTri || ten === "upsertReaction" || ten === "deleteReaction") suKien.push(thuTuc);
 
     const viTri = viTriChiMuc.get(ten);
     const id = viTri && docMa(thuTuc, viTri[0]);

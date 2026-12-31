@@ -191,7 +191,7 @@ function startGroupWatcher(bot, cookie, options = {}) {
             const reactionEvery = Math.max(1, Math.round(10000 / intervalMs));
             if (tickCount % reactionEvery === 0) for (const threadID of lastThreadTs.keys()) {
                 if (signal.aborted) break;
-                const recentBotMsgs = bot.getRecentBotMessages?.(threadID, 8) || [];
+                const recentBotMsgs = bot.getRecentBotMessages?.(threadID, 15) || [];
                 if (!recentBotMsgs.length) continue;
                 try {
                     const { message_thread: node } = await client.graphqlBatch(
@@ -199,7 +199,7 @@ function startGroupWatcher(bot, cookie, options = {}) {
                         "3449967031715030",
                         {
                             id: String(threadID),
-                            message_limit: 8,
+                            message_limit: 15,
                             load_messages: true,
                             load_read_receipts: false,
                             before: null
@@ -229,7 +229,11 @@ function startGroupWatcher(bot, cookie, options = {}) {
                             }
                         }
                     }
-                } catch {}
+                } catch (err) {
+                    if (!signal.aborted) {
+                        logBot("REACTION POLL ERR", `[${threadID}] ${err.message}`, ANSI.yellow);
+                    }
+                }
             }
         } catch (err) {
             if (!signal.aborted) {

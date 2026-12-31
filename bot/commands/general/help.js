@@ -22,6 +22,11 @@ module.exports = {
             }
             const permText = ROLE_NAMES[cmd.permissions || 0] || "Mọi người";
             const aliases = cmd.aliases?.length ? cmd.aliases.join(", ") : "Không có";
+            const usageLines = Array.isArray(cmd.usage)
+                ? cmd.usage.map((u) => `  • ${u.replaceAll("{prefix}", prefix)}`).join("\n")
+                : (typeof cmd.usage === "string" && cmd.usage.trim()
+                    ? `  • ${cmd.usage.replaceAll("{prefix}", prefix)}`
+                    : `  • ${cmd.noPrefix ? `${cmd.name} (không cần prefix) hoặc ` : ""}${prefix}${cmd.name}`);
             return reply(
                 `📖 CHI TIẾT LỆNH: ${cmd.name.toUpperCase()}\n` +
                 `━━━━━━━━━━━━━━\n` +
@@ -30,7 +35,7 @@ module.exports = {
                 `⏳ Cooldown: ${cmd.cooldown || 1}s\n` +
                 `🔒 Quyền hạn: ${permText}\n` +
                 `🔤 Tên gọi khác: ${aliases}\n` +
-                `💡 Cách dùng: ${cmd.noPrefix ? `${cmd.name} (không cần prefix) hoặc ` : ""}${prefix}${cmd.name}`
+                `💡 Cách dùng:\n${usageLines}`
             );
         }
 
@@ -40,7 +45,9 @@ module.exports = {
             "Hệ thống": [],
             "Tiện ích": [],
             "Nhạc": [],
-            "Phương tiện": []
+            "Phương tiện": [],
+            "Trò chơi": [],
+            "Tương tác": []
         };
 
         for (const cmd of bot.commands.values()) {
@@ -57,7 +64,9 @@ module.exports = {
             "Hệ thống": "⚙️",
             "Tiện ích": "🛠️",
             "Nhạc": "🎵",
-            "Phương tiện": "🎬"
+            "Phương tiện": "🎬",
+            "Trò chơi": "🎮",
+            "Tương tác": "💞"
         };
 
         const sections = [];
